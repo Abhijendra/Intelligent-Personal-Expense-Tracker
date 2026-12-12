@@ -1,0 +1,9 @@
+.venv
+.git
+.claude
+__pycache__/
+*.pyc
+data/
+.env
+nohup.out
+tests/
