@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     # ==========================================
     # 2. Database & Checkpointer Configuration
     # ==========================================
-    # Not used by the Flask app yet (it uses raw sqlite3 via DB_PATH below)
+    # Not used by the app yet (it uses raw sqlite3 via DB_PATH below)
     DATABASE_URL: str = "sqlite+aiosqlite:///./sql_app.db"
 
     # ==========================================
@@ -75,9 +75,9 @@ class Settings(BaseSettings):
     )
 
     # ==========================================
-    # 5. Flask session / Auth
+    # 5. Session / Auth
     # ==========================================
-    # Flask session signing key. Override in .env for anything beyond local dev.
+    # Session cookie signing key. Override in .env for anything beyond local dev.
     SECRET_KEY: SecretStr = SecretStr("dev-secret-change-in-prod")
 
     # Optional developer user, registered on startup if email and password are set
@@ -85,7 +85,7 @@ class Settings(BaseSettings):
     DEV_USER_EMAIL: str | None = None
     DEV_USER_PASSWORD: SecretStr | None = None
 
-    # JWT is not used by the Flask app yet
+    # JWT is not used by the app yet
     JWT_SECRET_KEY: SecretStr | None = None
     JWT_ALGORITHM:str = 'HS256'
     JWT_EXPIRE_MINUTES:int = 30

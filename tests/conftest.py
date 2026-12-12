@@ -56,27 +56,23 @@ def db_conn():
 @pytest.fixture
 def client():
     """Fresh test client with an empty transactions table."""
-    from app.main import flask_app
+    from fastapi.testclient import TestClient
+    from app.main import app
     from app.db.db import get_db
 
-    conn = get_db()
-    conn.execute("DELETE FROM transactions")
-    conn.commit()
-    conn.close()
-
-    flask_app.config["TESTING"] = True
-    with flask_app.test_client() as c:
+    # Entering the context runs the lifespan (init_db + dev user registration)
+    with TestClient(app, follow_redirects=False) as c:
+        conn = get_db()
+        conn.execute("DELETE FROM transactions")
+        conn.commit()
+        conn.close()
         yield c
 
 
 def post_file(client, url, field, filename, content: bytes):
     """POST a multipart file upload, following redirects."""
-    return client.post(
-        url,
-        data={field: (BytesIO(content), filename)},
-        content_type="multipart/form-data",
-        follow_redirects=True,
-    )
+    return client.post(url, files={field: (filename, BytesIO(content))},
+                       follow_redirects=True)
 
 
 @pytest.fixture

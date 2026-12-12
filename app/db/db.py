@@ -136,14 +136,16 @@ def update_transaction_category(txn_id: int, category: str) -> None:
 
 def create_user(name, email, password_hash):
     conn = get_db()
-    conn.execute(
-        "INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)",
-        (name, email, password_hash),
-    )
-    user_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
-    conn.commit()
-    conn.close()
-    return user_id
+    try:
+        conn.execute(
+            "INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)",
+            (name, email, password_hash),
+        )
+        user_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+        conn.commit()
+        return user_id
+    finally:
+        conn.close()
 
 
 def get_user_by_email(email):

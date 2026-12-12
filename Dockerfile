@@ -17,4 +17,4 @@ VOLUME /app/data
 EXPOSE 5003
 
 # Bind to 0.0.0.0 so the app is reachable from outside the container
-CMD ["flask", "--app", "app.main:flask_app", "run", "--host", "0.0.0.0", "--port", "5003"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "5003"]

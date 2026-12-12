@@ -8,7 +8,7 @@ This document provides guidance for Claude Code when working within this reposit
 
 ```bash
 # Run the app (port 5003)
-source .venv/bin/activate && python -m app.main
+source .venv/bin/activate && python -m app.main   # or: uvicorn app.main:app --port 5003 --reload
 
 # Run all tests
 source .venv/bin/activate && pytest
@@ -20,13 +20,13 @@ source .venv/bin/activate && pytest tests/test_foo.py
 pip install -r requirements.txt
 ```
 
-> The application automatically initializes the SQLite database (`data/app.db`) on startup via `init_db()` inside an `app_context` block in `app/main.py`. `seed_db()` is currently commented out.
+> The application automatically initializes the SQLite database (`data/app.db`) on startup via `init_db()` in the FastAPI `lifespan` handler in `app/main.py`. `seed_db()` is currently commented out.
 
 ---
 
 ## Project Overview
 
-**Spendly** is a Flask + SQLite personal expense tracker. Users upload bank statement Excel files to track and categorize spending.
+**Spendly** is a FastAPI + SQLite personal expense tracker. Users upload bank statement Excel files to track and categorize spending.
 
 ### Core Workflow
 
@@ -61,7 +61,7 @@ pip install -r requirements.txt
 
 ```
 app/
-  main.py                     # Flask app (flask_app), routes, startup
+  main.py                     # FastAPI app (`app`), routes, lifespan startup, session/flash helpers
   db/
     db.py                     # get_db, init_db, seed_db, insert_transactions, update_transaction_category
   services/
@@ -175,6 +175,7 @@ Both parsers:
 - Prioritize clarity and readability; keep the codebase beginner-friendly
 - Use `pathlib` for all file system and path operations (not `os`)
 - No ORM — use raw `sqlite3` throughout
+- Routes are plain `def` (threadpool), not `async def`, because sqlite3/openpyxl/OpenAI calls block
 - Templates all extend `templates/base.html`
 
 ---
@@ -183,11 +184,12 @@ Both parsers:
 
 See `requirements.txt`:
 
-- `flask`, `werkzeug` — web framework and security
+- `fastapi`, `uvicorn`, `python-multipart`, `itsdangerous`, `jinja2` — web framework, server, form/upload parsing, signed sessions, templates
+- `werkzeug` — password hashing only
 - `openpyxl`, `xlrd>=2.0` — Excel parsing
 - `openai` — LLM categorization fallback
 - `pydantic-settings`, `python-dotenv` — settings and `.env` loading (`app/core/config.py`)
-- `pytest`, `pytest-flask` — testing
+- `pytest`, `httpx` — testing (route tests in `tests/test_routes.py` use FastAPI's `TestClient`)
 
 ---
 
