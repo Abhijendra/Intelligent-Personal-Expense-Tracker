@@ -1,14 +1,17 @@
 """Statement upload and categorisation."""
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import PlainTextResponse
+from pydantic import BaseModel
 
 from app.api.deps import login_required
 from app.core.config import settings
 from app.core.web import flash, redirect
-from app.db.db import insert_transactions
-from app.services.categoriser import categorise_transactions, recategorise_all_transactions
+from app.db.db import (get_transaction, insert_transactions, reset_transaction_to_auto,
+                       update_transaction_category)
+from app.services.categoriser import (categorise_transactions, get_category_names,
+                                      recategorise_all_transactions)
 from app.services.excel_parser import parse_file
 
 router = APIRouter()
@@ -45,6 +48,32 @@ def upload(request: Request, _: int = Depends(login_required),
 def refresh_categories(_: int = Depends(login_required)):
     updated = recategorise_all_transactions()
     return {"status": "ok", "updated": updated}
+
+
+AUTO = "__auto__"  # dropdown value meaning "let refresh manage this row again"
+
+
+class CategoryChange(BaseModel):
+    category: str
+
+
+@router.post("/transactions/{txn_id}/category", name="set_transaction_category")
+def set_transaction_category(txn_id: int, change: CategoryChange,
+                             _: int = Depends(login_required)):
+    txn = get_transaction(txn_id)
+    if txn is None:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    if txn["withdraw_amount"] <= 0:
+        raise HTTPException(status_code=400, detail="Only withdrawals can be categorised")
+
+    if change.category == AUTO:
+        category = reset_transaction_to_auto(txn_id)
+        return {"status": "ok", "category": category or "Uncategorised", "is_manual": False}
+
+    if change.category not in get_category_names():
+        raise HTTPException(status_code=400, detail="Unknown category")
+    update_transaction_category(txn_id, change.category, source="manual")
+    return {"status": "ok", "category": change.category, "is_manual": True}
 
 
 @router.get("/category/add", name="add_item_in_category", response_class=PlainTextResponse)

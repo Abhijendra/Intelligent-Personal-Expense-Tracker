@@ -32,7 +32,7 @@ def test_llm_sets_valid_category(db_conn):
         mock_openai.return_value.chat.completions.create.return_value = _make_llm_response("shopping")
         llm_categorise_transactions([txn_id])
 
-    mock_update.assert_called_once_with(txn_id, "shopping")
+    mock_update.assert_called_once_with(txn_id, "shopping", source="llm")
 
 
 def test_llm_skips_already_categorized(db_conn):
@@ -144,7 +144,7 @@ def test_postvalidation_invalid_skip_triggers_retry(db_conn):
         llm_categorise_transactions([txn_id])
 
     assert mock_openai.return_value.chat.completions.create.call_count == 2
-    mock_update.assert_called_once_with(txn_id, "food")
+    mock_update.assert_called_once_with(txn_id, "food", source="llm")
 
 
 def test_postvalidation_valid_skip_accepted(db_conn):
@@ -163,3 +163,31 @@ def test_postvalidation_valid_skip_accepted(db_conn):
 
     mock_openai.return_value.chat.completions.create.assert_called_once()
     mock_update.assert_not_called()
+
+
+def test_refresh_skips_manual_rows_and_updates_others(db_conn):
+    from app.services.categoriser import recategorise_all_transactions
+
+    manual_id = _insert_txn(db_conn, txn_note="zomato order", category="travel")
+    db_conn.execute("UPDATE transactions SET category_source = 'manual' WHERE id = ?", (manual_id,))
+    auto_id = _insert_txn(db_conn, txn_note="zomato order", category="travel")
+    db_conn.commit()
+
+    def fake_update(txn_id, category, source="keyword"):
+        db_conn.execute(
+            "UPDATE transactions SET category = ?, category_source = ? WHERE id = ?",
+            (category, source, txn_id),
+        )
+
+    conn_proxy = MagicMock(wraps=db_conn)  # recategorise_all closes its connection; keep ours open
+    conn_proxy.close = lambda: None
+
+    with patch("app.services.categoriser.get_db", return_value=conn_proxy), \
+         patch("app.services.categoriser._load_categories", return_value={"food": ["zomato"]}), \
+         patch("app.services.categoriser.update_transaction_category", side_effect=fake_update):
+        updated = recategorise_all_transactions()
+
+    cats = {r["id"]: r["category"] for r in db_conn.execute("SELECT id, category FROM transactions")}
+    assert updated == 1
+    assert cats[manual_id] == "travel"
+    assert cats[auto_id] == "food"

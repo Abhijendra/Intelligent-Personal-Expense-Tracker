@@ -35,7 +35,7 @@ def seed_transactions():
          "withdraw_amount": 300.0, "deposit_amount": 0.0, "category": "Groceries"},
         {"date": "2026-04-10", "beneficiary": "Zomato", "txn_note": "dinner",
          "withdraw_amount": 100.0, "deposit_amount": 0.0, "category": "Food"},
-        {"date": "2026-05-05", "beneficiary": "Netflix", "txn_note": "subscription",
+        {"date": "2026-05-05", "beneficiary": "Netflix", "txn_note": "nflx-monthly",
          "withdraw_amount": 50.0, "deposit_amount": 0.0, "category": "Entertainment"},
     ])
 
@@ -144,7 +144,7 @@ def test_profile_date_filter(logged_in):
     assert "₹100.00" in text
     assert "dinner" in text
     assert "groceries" not in text    # 04-01, before range
-    assert "subscription" not in text  # 05-05, after range
+    assert "nflx-monthly" not in text  # 05-05, after range
 
 
 def test_profile_ignores_blank_filter_params(logged_in):
@@ -256,3 +256,85 @@ def test_category_add_placeholder(logged_in):
     resp = logged_in.get("/category/add")
     assert resp.status_code == 200
     assert resp.text == "Add item"
+
+
+# ------------------------------------------------------------------ #
+# Manual category change                                              #
+# ------------------------------------------------------------------ #
+def _txn_row(txn_id):
+    from app.db.db import get_db
+
+    conn = get_db()
+    row = conn.execute("SELECT category, category_source FROM transactions WHERE id = ?", (txn_id,)).fetchone()
+    conn.close()
+    return row
+
+
+def _insert_one(withdraw=100.0, deposit=0.0, category="food", note="x"):
+    from app.db.db import insert_transactions
+
+    return insert_transactions([{
+        "date": "2026-04-01", "beneficiary": "B", "txn_note": note,
+        "withdraw_amount": withdraw, "deposit_amount": deposit, "category": category,
+    }])["ids"][0]
+
+
+def test_set_category_requires_login(client):
+    resp = client.post("/transactions/1/category", json={"category": "food"})
+    assert resp.status_code in REDIRECT_CODES
+    assert location_path(resp) == "/login"
+
+
+def test_set_category_marks_manual(logged_in):
+    txn_id = _insert_one()
+    resp = logged_in.post(f"/transactions/{txn_id}/category", json={"category": "travel"})
+    assert resp.status_code == 200
+    assert resp.json()["is_manual"] is True
+    row = _txn_row(txn_id)
+    assert (row["category"], row["category_source"]) == ("travel", "manual")
+
+
+def test_set_category_accepts_miscellaneous(logged_in):
+    txn_id = _insert_one()
+    assert logged_in.post(f"/transactions/{txn_id}/category",
+                          json={"category": "Miscellaneous"}).status_code == 200
+
+
+def test_set_category_rejects_unknown_category(logged_in):
+    txn_id = _insert_one()
+    resp = logged_in.post(f"/transactions/{txn_id}/category", json={"category": "nonsense"})
+    assert resp.status_code == 400
+    assert _txn_row(txn_id)["category"] == "food"
+
+
+def test_set_category_unknown_transaction_404(logged_in):
+    assert logged_in.post("/transactions/99999/category", json={"category": "food"}).status_code == 404
+
+
+def test_set_category_rejects_deposit(logged_in):
+    txn_id = _insert_one(withdraw=0.0, deposit=50.0, category=None, note="refund")
+    assert logged_in.post(f"/transactions/{txn_id}/category", json={"category": "food"}).status_code == 400
+
+
+def test_auto_keeps_category_and_clears_manual_flag(logged_in):
+    txn_id = _insert_one()
+    logged_in.post(f"/transactions/{txn_id}/category", json={"category": "travel"})
+    resp = logged_in.post(f"/transactions/{txn_id}/category", json={"category": "__auto__"})
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "ok", "category": "travel", "is_manual": False}
+    row = _txn_row(txn_id)
+    assert (row["category"], row["category_source"]) == ("travel", "keyword")
+
+
+def test_refresh_preserves_manual_category(logged_in):
+    txn_id = _insert_one(note="zomato dinner", category="shopping")
+    logged_in.post(f"/transactions/{txn_id}/category", json={"category": "travel"})
+    logged_in.post("/refresh-categories")
+    assert _txn_row(txn_id)["category"] == "travel"
+
+
+def test_profile_renders_dropdown_for_withdrawals_only(logged_in):
+    _insert_one(note="spend")
+    _insert_one(withdraw=0.0, deposit=50.0, category=None, note="refund")
+    html = logged_in.get("/profile").text
+    assert html.count('class="category-select') == 1

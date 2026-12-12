@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, Request
 
 from app.api.deps import login_required
 from app.core.web import redirect, render
+from app.services.categoriser import get_category_names
 from app.services.profile import get_spending_report, get_user_profile
 
 router = APIRouter()
@@ -19,4 +20,5 @@ def profile(request: Request, user_id: int = Depends(login_required),
     start_date, end_date = start_date.strip(), end_date.strip()
     report = get_spending_report(start_date, end_date)
     return render(request, "profile.html", user=user, **report,
-                  start_date=start_date, end_date=end_date)
+                  start_date=start_date, end_date=end_date,
+                  category_options=get_category_names())

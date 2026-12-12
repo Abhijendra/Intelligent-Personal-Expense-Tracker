@@ -40,7 +40,8 @@ def db_conn():
             txn_note        TEXT    NOT NULL DEFAULT '',
             withdraw_amount REAL    NOT NULL,
             deposit_amount  REAL    NOT NULL,
-            category        TEXT
+            category        TEXT,
+            category_source TEXT
         )
     """)
     conn.commit()

@@ -85,7 +85,23 @@
                         <tr>
                             <td>{{ t.date }}</td>
                             <td>{{ t.txn_note }}</td>
-                            <td><span class="category-badge">{{ t.category }}</span></td>
+                            <td>
+                                {% if t.is_editable %}
+                                <select class="category-select{% if t.is_manual %} is-manual{% endif %}"
+                                        data-txn-id="{{ t.id }}" data-current="{{ t.category }}"
+                                        title="{% if t.is_manual %}Set manually{% else %}Set automatically{% endif %}">
+                                    <option value="__auto__">Auto (reset)</option>
+                                    {% if t.category not in category_options %}
+                                    <option value="{{ t.category }}" selected disabled>{{ t.category }}</option>
+                                    {% endif %}
+                                    {% for name in category_options %}
+                                    <option value="{{ name }}"{% if name == t.category %} selected{% endif %}>{{ name }}</option>
+                                    {% endfor %}
+                                </select>
+                                {% else %}
+                                <span class="category-badge">{{ t.category }}</span>
+                                {% endif %}
+                            </td>
                             <td class="amount-cell">{{ t.amount }}</td>
                         </tr>
                         {% else %}

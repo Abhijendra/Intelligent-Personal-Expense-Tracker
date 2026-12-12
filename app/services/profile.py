@@ -54,7 +54,7 @@ def get_spending_report(start_date: str = "", end_date: str = "") -> dict:
     }
 
     txn_rows = conn.execute(
-        f"SELECT date, txn_note, category, withdraw_amount "
+        f"SELECT id, date, txn_note, category, category_source, withdraw_amount "
         f"FROM transactions {date_filter} ORDER BY date DESC",
         date_params,
     ).fetchall()
@@ -62,10 +62,13 @@ def get_spending_report(start_date: str = "", end_date: str = "") -> dict:
 
     transactions = [
         {
-            "date":        r["date"],
-            "txn_note":    r["txn_note"],
-            "category":    r["category"] or "Uncategorised",
-            "amount":      f"₹{r['withdraw_amount']:,.2f}",
+            "id":            r["id"],
+            "date":          r["date"],
+            "txn_note":      r["txn_note"],
+            "category":      r["category"] or "Uncategorised",
+            "is_editable":   r["withdraw_amount"] > 0,
+            "is_manual":     r["category_source"] == "manual",
+            "amount":        f"₹{r['withdraw_amount']:,.2f}",
         }
         for r in txn_rows
     ]

@@ -69,9 +69,16 @@ def init_db():
             withdraw_amount REAL    NOT NULL,
             deposit_amount  REAL    NOT NULL,
             category        TEXT,
+            category_source TEXT,
             UNIQUE(date, beneficiary, txn_note, withdraw_amount, deposit_amount)
         )
     """)
+
+    # Databases created before manual categories existed lack this column.
+    # Old rows stay NULL, which refresh treats as "not manual".
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(transactions)").fetchall()]
+    if "category_source" not in cols:
+        conn.execute("ALTER TABLE transactions ADD COLUMN category_source TEXT")
     conn.commit()
     conn.close()
 
@@ -124,14 +131,46 @@ def insert_transactions(rows) -> dict:
     return {"inserted": inserted, "skipped": skipped, "ids": ids}
 
 
-def update_transaction_category(txn_id: int, category: str) -> None:
+def update_transaction_category(txn_id: int, category: str, source: str = "keyword") -> bool:
+    """Set a category and record who set it ('keyword', 'llm' or 'manual').
+
+    Returns False when no transaction has that id.
+    """
     conn = get_db()
-    conn.execute(
-        "UPDATE transactions SET category = ? WHERE id = ?",
-        (category, txn_id),
+    cursor = conn.execute(
+        "UPDATE transactions SET category = ?, category_source = ? WHERE id = ?",
+        (category, source, txn_id),
     )
     conn.commit()
     conn.close()
+    return cursor.rowcount > 0
+
+
+def reset_transaction_to_auto(txn_id: int) -> str | None:
+    """Let refresh manage this row again. Keeps the current category text.
+
+    Returns the row's current category (None if uncategorised). Check the
+    row exists with get_transaction() first.
+    """
+    conn = get_db()
+    conn.execute(
+        "UPDATE transactions SET category_source = 'keyword' WHERE id = ?",
+        (txn_id,),
+    )
+    conn.commit()
+    row = conn.execute("SELECT category FROM transactions WHERE id = ?", (txn_id,)).fetchone()
+    conn.close()
+    return row["category"] if row else None
+
+
+def get_transaction(txn_id: int):
+    conn = get_db()
+    row = conn.execute(
+        "SELECT id, category, category_source, withdraw_amount FROM transactions WHERE id = ?",
+        (txn_id,),
+    ).fetchone()
+    conn.close()
+    return row
 
 
 def create_user(name, email, password_hash):

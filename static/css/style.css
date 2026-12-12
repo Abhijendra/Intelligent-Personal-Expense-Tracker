@@ -739,6 +739,29 @@ a { color: inherit; text-decoration: none; }
     font-weight: 500;
 }
 
+.category-select {
+    background: var(--accent-light);
+    color: var(--accent);
+    border: 1px solid transparent;
+    border-radius: 999px;
+    padding: 0.2rem 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.category-select.is-manual {
+    background: var(--accent-2-light);
+    color: var(--accent-2);
+    border-color: var(--accent-2);
+}
+
+.category-select:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
 .category-badge--orange {
     background: var(--accent-2-light);
     color: var(--accent-2);

@@ -43,6 +43,44 @@ function initCategoryToggle() {
     });
 }
 
+function onCategoryChange(select) {
+    var previous = select.getAttribute('data-current');
+    var txnId = select.getAttribute('data-txn-id');
+    select.disabled = true;
+
+    fetch('/transactions/' + txnId + '/category', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category: select.value })
+    })
+        .then(function(res) {
+            if (!res.ok) throw new Error('Request failed');
+            return res.json();
+        })
+        .then(function(data) {
+            // Dropdown shows the row's current category; "Auto" is only an action.
+            select.value = data.category;
+            select.setAttribute('data-current', data.category);
+            select.classList.toggle('is-manual', data.is_manual);
+            select.title = data.is_manual ? 'Set manually' : 'Set automatically';
+        })
+        .catch(function() {
+            select.value = previous;
+        })
+        .finally(function() {
+            select.disabled = false;
+        });
+}
+
+function initCategorySelects() {
+    document.addEventListener('change', function(e) {
+        if (e.target.classList.contains('category-select')) {
+            onCategoryChange(e.target);
+        }
+    });
+}
+
 document.addEventListener('DOMContentLoaded', function() {
     initCategoryToggle();
+    initCategorySelects();
 });
