@@ -8,7 +8,8 @@ from pydantic import BaseModel
 from app.api.deps import login_required
 from app.core.config import settings
 from app.core.web import flash, redirect
-from app.db.db import (get_transaction, insert_transactions, reset_transaction_to_auto,
+from app.db.db import (create_upload, delete_upload, finish_upload, get_transaction,
+                       insert_transactions, reset_transaction_to_auto,
                        update_transaction_category)
 from app.services.categoriser import (categorise_transactions, get_category_names,
                                       recategorise_all_transactions)
@@ -27,15 +28,21 @@ def upload(request: Request, _: int = Depends(login_required),
     if Path(filename).suffix.lower() not in (".xls", ".xlsx"):
         flash(request, "Please upload a valid Excel file (.xls or .xlsx).", "error")
         return redirect(request, "profile")
-    dest = UPLOAD_DIR / filename
+    # The upload id prefixes the stored name, so re-uploading a filename never overwrites it
+    upload_id = create_upload(filename)
+    dest = UPLOAD_DIR / f"{upload_id}_{filename}"
     with open(dest, "wb") as out:
         out.write(statement.file.read())
     try:
         rows = parse_file(dest)
     except ValueError as e:
+        # Unreadable files are not part of the history
+        dest.unlink(missing_ok=True)
+        delete_upload(upload_id)
         flash(request, str(e), "error")
         return redirect(request, "profile")
-    result = insert_transactions(rows)
+    result = insert_transactions(rows, upload_id=upload_id)
+    finish_upload(upload_id, str(dest), result["inserted"], result["skipped"])
     categorise_transactions(result["ids"])
     if result["skipped"]:
         flash(request, f"{result['inserted']} transactions imported. {result['skipped']} duplicates skipped.", "success")

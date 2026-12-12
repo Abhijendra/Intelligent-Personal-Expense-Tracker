@@ -722,6 +722,13 @@ a { color: inherit; text-decoration: none; }
     z-index: 1;
 }
 
+.upload-history { margin-bottom: 1.5rem; }
+
+.upload-history-scroll {
+    max-height: 240px;
+    overflow-y: auto;
+}
+
 .txn-empty {
     text-align: center;
     color: var(--ink-faint);

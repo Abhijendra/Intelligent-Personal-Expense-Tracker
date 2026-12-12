@@ -70,15 +70,30 @@ def init_db():
             deposit_amount  REAL    NOT NULL,
             category        TEXT,
             category_source TEXT,
+            upload_id       INTEGER,
             UNIQUE(date, beneficiary, txn_note, withdraw_amount, deposit_amount)
         )
     """)
 
-    # Databases created before manual categories existed lack this column.
-    # Old rows stay NULL, which refresh treats as "not manual".
+    # Databases created before these columns existed lack them.
+    # category_source: old rows stay NULL, which refresh treats as "not manual".
+    # upload_id: old rows stay NULL, meaning "source file unknown".
     cols = [r[1] for r in conn.execute("PRAGMA table_info(transactions)").fetchall()]
     if "category_source" not in cols:
         conn.execute("ALTER TABLE transactions ADD COLUMN category_source TEXT")
+    if "upload_id" not in cols:
+        conn.execute("ALTER TABLE transactions ADD COLUMN upload_id INTEGER")
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS uploads (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            filename      TEXT    NOT NULL,
+            stored_path   TEXT,
+            uploaded_at   TEXT    DEFAULT (datetime('now')),
+            rows_inserted INTEGER NOT NULL DEFAULT 0,
+            rows_skipped  INTEGER NOT NULL DEFAULT 0
+        )
+    """)
     conn.commit()
     conn.close()
 
@@ -110,16 +125,55 @@ def seed_db():
     conn.close()
 
 
-def insert_transactions(rows) -> dict:
+def create_upload(filename: str) -> int:
+    """Register an upload and return its id (used to name the stored file)."""
+    conn = get_db()
+    cursor = conn.execute("INSERT INTO uploads (filename) VALUES (?)", (filename,))
+    conn.commit()
+    upload_id = cursor.lastrowid
+    conn.close()
+    return upload_id
+
+
+def finish_upload(upload_id: int, stored_path: str, inserted: int, skipped: int) -> None:
+    conn = get_db()
+    conn.execute(
+        "UPDATE uploads SET stored_path = ?, rows_inserted = ?, rows_skipped = ? WHERE id = ?",
+        (stored_path, inserted, skipped, upload_id),
+    )
+    conn.commit()
+    conn.close()
+
+
+def delete_upload(upload_id: int) -> None:
+    """Drop an upload record, e.g. when the file turned out to be unreadable."""
+    conn = get_db()
+    conn.execute("DELETE FROM uploads WHERE id = ?", (upload_id,))
+    conn.commit()
+    conn.close()
+
+
+def list_uploads() -> list[dict]:
+    """All recorded uploads, newest first."""
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT id, filename, uploaded_at, rows_inserted, rows_skipped "
+        "FROM uploads ORDER BY id DESC"
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def insert_transactions(rows, upload_id: int | None = None) -> dict:
     conn = get_db()
     inserted, skipped, ids = 0, 0, []
     for r in rows:
         cursor = conn.execute(
             "INSERT OR IGNORE INTO transactions "
-            "(date, beneficiary, txn_note, withdraw_amount, deposit_amount, category) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
+            "(date, beneficiary, txn_note, withdraw_amount, deposit_amount, category, upload_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
             (r["date"], r["beneficiary"], r["txn_note"] or "",
-             r["withdraw_amount"], r["deposit_amount"], r["category"]),
+             r["withdraw_amount"], r["deposit_amount"], r["category"], upload_id),
         )
         if cursor.lastrowid:
             inserted += 1

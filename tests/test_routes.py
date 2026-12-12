@@ -218,7 +218,58 @@ def test_upload_valid_xlsx_imports_rows(logged_in, no_llm):
     assert "2 transactions imported successfully." in resp.text
     assert count_transactions() == 2
     assert len(no_llm) == 1 and len(no_llm[0]) == 2   # categoriser got the new ids
-    assert (Path(os.environ["UPLOAD_DIR"]) / "april.xlsx").exists()
+    assert list(Path(os.environ["UPLOAD_DIR"]).glob("*_april.xlsx"))
+
+
+def _uploads():
+    from app.db.db import get_db
+
+    conn = get_db()
+    rows = [dict(r) for r in conn.execute("SELECT * FROM uploads ORDER BY id")]
+    conn.close()
+    return rows
+
+
+def test_upload_records_history_and_links_transactions(logged_in, no_llm):
+    content = make_statement_xlsx([
+        ("2026-04-01", "UPI-ZOMATO@okaxis-dinner", 250.0, None),
+        ("2026-04-02", "SALARY CREDIT", None, 5000.0),
+    ])
+    resp = post_file(logged_in, "/upload", "statement", "history.xlsx", content)
+    [up] = _uploads()
+    assert up["filename"] == "history.xlsx"
+    assert (up["rows_inserted"], up["rows_skipped"]) == (2, 0)
+    assert Path(up["stored_path"]).exists()
+
+    from app.db.db import get_db
+    conn = get_db()
+    linked = conn.execute("SELECT COUNT(*) FROM transactions WHERE upload_id = ?",
+                          (up["id"],)).fetchone()[0]
+    conn.close()
+    assert linked == 2
+    assert "Uploaded Statements" in resp.text and "history.xlsx" in resp.text
+
+
+def test_same_filename_twice_keeps_both_files(logged_in, no_llm):
+    first = make_statement_xlsx([("2026-04-01", "UPI-ZOMATO@okaxis-dinner", 250.0, None)])
+    second = make_statement_xlsx([("2026-05-01", "UPI-ZOMATO@okaxis-lunch", 300.0, None)])
+    post_file(logged_in, "/upload", "statement", "same.xlsx", first)
+    post_file(logged_in, "/upload", "statement", "same.xlsx", second)
+    ups = _uploads()
+    assert len(ups) == 2
+    assert ups[0]["stored_path"] != ups[1]["stored_path"]
+    assert all(Path(u["stored_path"]).exists() for u in ups)
+
+
+def test_failed_uploads_are_not_recorded(logged_in, no_llm):
+    post_file(logged_in, "/upload", "statement", "notes.txt", b"hello")
+    post_file(logged_in, "/upload", "statement", "bad.xlsx", b"not a real workbook")
+    assert _uploads() == []
+    assert not list(Path(os.environ["UPLOAD_DIR"]).glob("*_bad.xlsx"))
+
+
+def test_profile_upload_history_empty_state(logged_in):
+    assert "No statements uploaded yet." in logged_in.get("/profile").text
 
 
 def test_upload_duplicate_rows_are_skipped(logged_in, no_llm):
@@ -338,3 +389,34 @@ def test_profile_renders_dropdown_for_withdrawals_only(logged_in):
     _insert_one(withdraw=0.0, deposit=50.0, category=None, note="refund")
     html = logged_in.get("/profile").text
     assert html.count('class="category-select') == 1
+
+
+def test_init_db_migrates_old_schema(tmp_path, monkeypatch):
+    """A DB created before upload history gains upload_id + uploads, keeping its rows."""
+    import sqlite3
+    import app.db.db as dbmod
+
+    old = tmp_path / "old.db"
+    conn = sqlite3.connect(old)
+    conn.execute("""
+        CREATE TABLE transactions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL,
+            beneficiary TEXT NOT NULL, txn_note TEXT NOT NULL DEFAULT '',
+            withdraw_amount REAL NOT NULL, deposit_amount REAL NOT NULL,
+            category TEXT, category_source TEXT,
+            UNIQUE(date, beneficiary, txn_note, withdraw_amount, deposit_amount))
+    """)
+    conn.execute("INSERT INTO transactions (date, beneficiary, withdraw_amount, deposit_amount)"
+                 " VALUES ('2026-01-01', 'x', 10, 0)")
+    conn.commit()
+    conn.close()
+
+    monkeypatch.setattr(dbmod, "DB_PATH", old)
+    dbmod.init_db()
+
+    conn = sqlite3.connect(old)
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(transactions)")]
+    assert "upload_id" in cols
+    assert conn.execute("SELECT upload_id FROM transactions").fetchone() == (None,)
+    assert conn.execute("SELECT COUNT(*) FROM uploads").fetchone() == (0,)
+    conn.close()

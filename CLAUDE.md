@@ -121,6 +121,19 @@ app/main.py → app/api/<router> → Route Handler → app/db/db.py → SQLite (
 | withdraw_amount| REAL    |
 | deposit_amount | REAL    |
 | category       | TEXT    |
+| category_source| TEXT    | `keyword` / `llm` / `manual`; NULL on old rows |
+| upload_id      | INTEGER | Source `uploads.id`; NULL on rows imported before upload history existed |
+
+**`uploads`** — one row per successfully imported statement
+
+| Column        | Type    |
+|---------------|---------|
+| id            | INTEGER PK AUTOINCREMENT |
+| filename      | TEXT    |
+| stored_path   | TEXT    | saved as `data/uploads/<id>_<filename>` so re-uploads never overwrite |
+| uploaded_at   | TEXT    |
+| rows_inserted | INTEGER |
+| rows_skipped  | INTEGER |
 
 Duplicate detection: `UNIQUE(date, beneficiary, txn_note, withdraw_amount, deposit_amount)`
 
@@ -149,6 +162,7 @@ Duplicate detection: `UNIQUE(date, beneficiary, txn_note, withdraw_amount, depos
 - Date range filter (`start_date`, `end_date` query params)
 - Full transaction list (all matching transactions, newest first)
 - Category breakdown with spend percentages; `Miscellaneous` always shown last
+- "Uploaded Statements" table (filename, date, imported / duplicates skipped), newest first; unreadable uploads are not recorded
 
 ---
 

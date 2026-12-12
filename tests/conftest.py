@@ -41,7 +41,8 @@ def db_conn():
             withdraw_amount REAL    NOT NULL,
             deposit_amount  REAL    NOT NULL,
             category        TEXT,
-            category_source TEXT
+            category_source TEXT,
+            upload_id       INTEGER
         )
     """)
     conn.commit()
@@ -65,6 +66,7 @@ def client():
     with TestClient(app, follow_redirects=False) as c:
         conn = get_db()
         conn.execute("DELETE FROM transactions")
+        conn.execute("DELETE FROM uploads")
         conn.commit()
         conn.close()
         yield c
