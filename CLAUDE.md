@@ -61,13 +61,22 @@ pip install -r requirements.txt
 
 ```
 app/
-  main.py                     # FastAPI app (`app`), routes, lifespan startup, session/flash helpers
+  main.py                     # FastAPI app (`app`): lifespan, middleware, includes routers
+  api/                        # route modules, one APIRouter each
+    deps.py                   # login_required dependency, LoginRequired
+    pages.py                  # /, /terms, /privacy
+    auth.py                   # /login, /logout
+    profile.py                # /profile
+    transactions.py           # /upload, /refresh-categories, /category/add
   db/
     db.py                     # get_db, init_db, seed_db, insert_transactions, update_transaction_category
   services/
     excel_parser.py           # parse_file() — supports .xlsx (openpyxl) and .xls (xlrd)
+    profile.py                # get_user_profile(), get_spending_report() — /profile queries
+    users.py                  # register()
     categoriser.py            # categorise_transactions(), recategorise_all_transactions(), llm_categorise_transactions()
   core/config.py              # pydantic Settings: env vars, .env loading, DB/upload/categories paths
+  core/web.py                 # templates, url_for, flash(), render(), redirect()
 config/categories.json        # category → [keywords] mapping
 templates/                    # stays at repo root; Flask pointed at it explicitly
   base.html                   # base layout with navbar and footer
@@ -86,7 +95,7 @@ tests/
 ### Request Flow
 
 ```
-app/main.py → Route Handler → app/db/db.py → SQLite (data/app.db)
+app/main.py → app/api/<router> → Route Handler → app/db/db.py → SQLite (data/app.db)
 ```
 
 ### Database Schema

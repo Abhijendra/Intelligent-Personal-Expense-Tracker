@@ -159,7 +159,7 @@ def test_profile_ignores_blank_filter_params(logged_in):
 @pytest.fixture
 def no_llm(monkeypatch):
     """Upload calls categorise_transactions, which may hit OpenAI. Stub it."""
-    import app.main as main
+    import app.api.transactions as main
 
     calls = []
     monkeypatch.setattr(main, "categorise_transactions", lambda ids: calls.append(list(ids)))
@@ -238,7 +238,7 @@ def test_flash_message_shown_only_once(logged_in, no_llm):
 # Other POST / placeholder routes                                     #
 # ------------------------------------------------------------------ #
 def test_refresh_categories_returns_json(logged_in, monkeypatch):
-    import app.main as main
+    import app.api.transactions as main
 
     monkeypatch.setattr(main, "recategorise_all_transactions", lambda: 7)
     resp = logged_in.post("/refresh-categories")
