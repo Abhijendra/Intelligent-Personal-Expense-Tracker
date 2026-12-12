@@ -1,47 +1,65 @@
-// main.js — students will add JavaScript here as features are built
+// main.js — small helpers shared by all pages (toasts, dashboard interactions).
 
-function refreshCategories() {
-    var btn = document.getElementById('refresh-btn');
-    if (!btn || btn.disabled) return;
+// --- Toasts -----------------------------------------------------------
 
-    btn.disabled = true;
-    btn.classList.add('is-loading');
-
-    fetch('/refresh-categories', { method: 'POST' })
-        .then(function(res) { return res.json(); })
-        .then(function(data) {
-            if (data.status === 'ok') {
-                window.location.reload();
-            } else {
-                btn.disabled = false;
-                btn.classList.remove('is-loading');
-            }
-        })
-        .catch(function() {
-            btn.disabled = false;
-            btn.classList.remove('is-loading');
-        });
+function dismissToast(toast) {
+    toast.classList.add('is-hiding');
+    setTimeout(function() { toast.remove(); }, 250);
 }
 
-function applyToggle(showAll) {
-    var rows = document.querySelectorAll('.mock-bar-row');
-    rows.forEach(function(row) {
-        var idx = parseInt(row.getAttribute('data-index'), 10);
-        row.style.display = (!showAll && idx > 5) ? 'none' : '';
+function scheduleToastDismissal() {
+    document.querySelectorAll('.flash:not([data-timer])').forEach(function(toast) {
+        toast.dataset.timer = '1';
+        setTimeout(function() { if (toast.isConnected) dismissToast(toast); }, 5000);
     });
 }
 
-function initCategoryToggle() {
-    var checkbox = document.getElementById('show-all-categories');
-    if (!checkbox) return;
-    var saved = localStorage.getItem('spendly_show_all_categories') === 'true';
-    checkbox.checked = saved;
-    applyToggle(saved);
-    checkbox.addEventListener('change', function() {
-        localStorage.setItem('spendly_show_all_categories', this.checked);
-        applyToggle(this.checked);
+document.addEventListener('click', function(e) {
+    if (e.target.classList.contains('flash-close')) {
+        dismissToast(e.target.closest('.flash'));
+    }
+});
+
+// --- Dashboard (HTMX) ---------------------------------------------------
+
+// Reload the dashboard in place, keeping the current filter in the URL.
+function reloadDashboard() {
+    return htmx.ajax('GET', window.location.href, {
+        target: '#dashboard', select: '#dashboard', swap: 'outerHTML'
     });
 }
+
+// Reload only the charts (used after a single category change).
+function reloadCharts() {
+    return htmx.ajax('GET', window.location.href, {
+        target: '.chart-column', select: '.chart-column', swap: 'outerHTML'
+    });
+}
+
+document.addEventListener('htmx:afterRequest', function(e) {
+    var elt = e.detail.elt;
+    if (elt && elt.id === 'refresh-btn') {
+        elt.classList.remove('is-loading');
+        if (e.detail.successful) reloadDashboard();
+    }
+});
+
+document.addEventListener('htmx:beforeRequest', function(e) {
+    if (e.detail.elt && e.detail.elt.id === 'refresh-btn') {
+        e.detail.elt.classList.add('is-loading');
+    }
+});
+
+// Upload progress bar
+document.addEventListener('htmx:xhr:progress', function(e) {
+    var bar = document.getElementById('upload-progress');
+    if (bar && e.detail.lengthComputable) {
+        bar.hidden = false;
+        bar.value = (e.detail.loaded / e.detail.total) * 100;
+    }
+});
+
+// --- Manual category change ---------------------------------------------
 
 function onCategoryChange(select) {
     var previous = select.getAttribute('data-current');
@@ -63,6 +81,7 @@ function onCategoryChange(select) {
             select.setAttribute('data-current', data.category);
             select.classList.toggle('is-manual', data.is_manual);
             select.title = data.is_manual ? 'Set manually' : 'Set automatically';
+            reloadCharts();
         })
         .catch(function() {
             select.value = previous;
@@ -72,15 +91,11 @@ function onCategoryChange(select) {
         });
 }
 
-function initCategorySelects() {
-    document.addEventListener('change', function(e) {
-        if (e.target.classList.contains('category-select')) {
-            onCategoryChange(e.target);
-        }
-    });
-}
-
-document.addEventListener('DOMContentLoaded', function() {
-    initCategoryToggle();
-    initCategorySelects();
+document.addEventListener('change', function(e) {
+    if (e.target.classList.contains('category-select')) {
+        onCategoryChange(e.target);
+    }
 });
+
+document.addEventListener('DOMContentLoaded', scheduleToastDismissal);
+document.addEventListener('htmx:afterSettle', scheduleToastDismissal);

@@ -20,6 +20,11 @@ def profile(request: Request, user_id: int = Depends(login_required),
 
     start_date, end_date = start_date.strip(), end_date.strip()
     report = get_spending_report(start_date, end_date)
-    return render(request, "profile.html", user=user, **report,
+    chart_data = {
+        "categories": [{"name": c["name"], "value": c["value"], "is_misc": c["is_misc"]}
+                       for c in report["categories"]],
+        "monthly": report["monthly"],
+    }
+    return render(request, "profile.html", user=user, **report, chart_data=chart_data,
                   start_date=start_date, end_date=end_date,
                   category_options=get_category_names(), uploads=list_uploads())

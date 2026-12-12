@@ -97,12 +97,20 @@ def get_spending_report(start_date: str = "", end_date: str = "") -> dict:
         {
             "name":    r["category"],
             "amount":  f"₹{r['total']:,.2f}",
+            "value":   round(r["total"], 2),
             "pct":     int(r["total"] / overall * 100) if overall else 0,
             "is_misc": r["category"] == "Miscellaneous",
         }
         for r in ordered
     ]
 
+    monthly_rows = conn.execute(
+        f"SELECT substr(date, 1, 7) AS month, SUM(withdraw_amount) AS total "
+        f"FROM transactions {misc_where} GROUP BY month ORDER BY month",
+        date_params,
+    ).fetchall()
+    monthly = [{"month": r["month"], "value": round(r["total"], 2)} for r in monthly_rows]
 
     conn.close()
-    return {"stats": stats, "transactions": transactions, "categories": categories}
+    return {"stats": stats, "transactions": transactions, "categories": categories,
+            "monthly": monthly}

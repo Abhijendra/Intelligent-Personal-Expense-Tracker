@@ -1,17 +1,11 @@
 {% extends "base.html" %}
 
-{% block content %}
-<div class="profile-section">
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+{% endblock %}
 
-    <!-- User info card: full width -->
-    <!-- <div class="profile-card profile-card--full">
-        <div class="profile-avatar">{{ user.initials }}</div>
-        <div class="profile-info">
-            <div class="profile-name">{{ user.name }}</div>
-            <div class="profile-email">{{ user.email }}</div>
-            <div class="profile-meta">Member since {{ user.joined }}</div>
-        </div>
-    </div> -->
+{% block content %}
+<div class="profile-section" id="dashboard">
 
     <!-- Stats row: 3 stat cards -->
     <div class="stats-row">
@@ -31,51 +25,23 @@
 
     <!-- Upload bank statement -->
     <div class="upload-card">
-        <form action="/upload" method="post" enctype="multipart/form-data" class="upload-form">
+        <form action="/upload" method="post" enctype="multipart/form-data" class="upload-form"
+              hx-post="/upload" hx-encoding="multipart/form-data" hx-target="#dashboard" hx-select="#dashboard"
+              hx-select-oob="#flash-messages" hx-swap="outerHTML" hx-disabled-elt="find button, find input">
             <label class="form-label" for="statement">Import Bank Statement</label>
             <div class="upload-row">
                 <input class="form-input" type="file" name="statement" id="statement" accept=".xls,.xlsx">
                 <button class="btn-primary" type="submit">Upload</button>
             </div>
+            <progress id="upload-progress" class="upload-progress" value="0" max="100" hidden></progress>
         </form>
-    </div>
-
-    <!-- Upload history -->
-    <div class="profile-card upload-history">
-        <div class="profile-card-header">
-            <div class="profile-section-title">Uploaded Statements</div>
-        </div>
-        {% if uploads %}
-        <div class="upload-history-scroll">
-            <table class="expense-table">
-                <thead>
-                    <tr>
-                        <th>File</th>
-                        <th>Uploaded</th>
-                        <th class="amount-cell">Imported</th>
-                        <th class="amount-cell">Duplicates skipped</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for u in uploads %}
-                    <tr>
-                        <td>{{ u.filename }}</td>
-                        <td>{{ u.uploaded_at }}</td>
-                        <td class="amount-cell">{{ u.rows_inserted }}</td>
-                        <td class="amount-cell">{{ u.rows_skipped }}</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        {% else %}
-        <p class="txn-empty">No statements uploaded yet.</p>
-        {% endif %}
     </div>
 
     <!-- Date range filter -->
     <div class="filter-bar">
-        <form method="get" action="{{ url_for('profile') }}" class="filter-form">
+        <form method="get" action="{{ url_for('profile') }}" class="filter-form"
+              hx-get="{{ url_for('profile') }}" hx-target="#dashboard" hx-select="#dashboard"
+              hx-swap="outerHTML" hx-push-url="true">
             <label class="filter-label" for="start_date">From</label>
             <input class="form-input filter-input" type="date" name="start_date"
                    id="start_date" value="{{ start_date }}">
@@ -84,7 +50,9 @@
                    id="end_date" value="{{ end_date }}">
             <button class="btn-primary" type="submit">Apply</button>
             {% if start_date or end_date %}
-            <a class="filter-clear" href="{{ url_for('profile') }}">Clear</a>
+            <a class="filter-clear" href="{{ url_for('profile') }}"
+               hx-get="{{ url_for('profile') }}" hx-target="#dashboard" hx-select="#dashboard"
+               hx-swap="outerHTML" hx-push-url="true">Clear</a>
             {% endif %}
         </form>
         {% if start_date or end_date %}
@@ -92,14 +60,15 @@
         {% endif %}
     </div>
 
-    <!-- Two panels side by side -->
+    <!-- Transactions, then charts below -->
     <div class="profile-layout">
 
         <!-- Transaction history -->
         <div class="profile-card">
             <div class="profile-card-header">
                 <div class="profile-section-title">Transaction History</div>
-                <button id="refresh-btn" class="btn-refresh" title="Refresh" onclick="refreshCategories()">
+                <button id="refresh-btn" class="btn-refresh" title="Re-run categorisation" type="button"
+                        hx-post="/refresh-categories" hx-swap="none" hx-disabled-elt="this">
                     <span class="refresh-icon">&#x21BB;</span>
                 </button>
             </div>
@@ -149,29 +118,81 @@
             </div>
         </div>
 
-        <!-- Category breakdown -->
-        <div class="profile-card">
-            <div class="profile-card-header">
-                <div class="profile-section-title">Spending by Category</div>
-                <label class="category-toggle-label">
-                    <input type="checkbox" id="show-all-categories" class="category-toggle-checkbox">
-                    Show all categories
-                </label>
-            </div>
-            <div class="mock-bars" id="mock-bars-container">
-                {% for c in categories %}
-                <div class="mock-bar-row" data-index="{{ loop.index }}">
-                    <span class="mock-cat">{{ c.name }}</span>
-                    <div class="mock-bar-track">
-                        <div class="mock-bar mock-bar-{{ loop.index }}{% if c.is_misc %} bar-misc{% endif %}" style="width: {{ c.pct }}%"></div>
-                    </div>
-                    <span class="mock-amt">{{ c.amount }}</span>
+        <!-- Charts -->
+        <div class="chart-column">
+            <div class="profile-card">
+                <div class="profile-card-header">
+                    <div class="profile-section-title">Spending by Category</div>
                 </div>
-                {% endfor %}
+                {% if categories %}
+                <div class="chart-wrap"><canvas id="category-chart" aria-label="Spending by category"></canvas></div>
+                <ul class="category-legend">
+                    {% for c in categories %}
+                    <li class="legend-row">
+                        <span class="legend-swatch" data-index="{{ loop.index0 }}" data-misc="{{ 1 if c.is_misc else 0 }}"></span>
+                        <span class="legend-name">{{ c.name }}</span>
+                        <span class="legend-pct">{{ c.pct }}%</span>
+                        <span class="legend-amt">{{ c.amount }}</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="txn-empty">No spending to chart yet.</p>
+                {% endif %}
             </div>
+
+            <div class="profile-card">
+                <div class="profile-card-header">
+                    <div class="profile-section-title">Monthly Spending</div>
+                </div>
+                {% if monthly %}
+                <div class="chart-wrap chart-wrap--bar"><canvas id="monthly-chart" aria-label="Monthly spending"></canvas></div>
+                {% else %}
+                <p class="txn-empty">No spending to chart yet.</p>
+                {% endif %}
+            </div>
+            <script type="application/json" id="chart-data">{{ chart_data|tojson }}</script>
         </div>
 
     </div>
 
+    <!-- Upload history -->
+    <div class="profile-card upload-history">
+        <div class="profile-card-header">
+            <div class="profile-section-title">Uploaded Statements</div>
+        </div>
+        {% if uploads %}
+        <div class="upload-history-scroll">
+            <table class="expense-table">
+                <thead>
+                    <tr>
+                        <th>File</th>
+                        <th>Uploaded</th>
+                        <th class="amount-cell">Imported</th>
+                        <th class="amount-cell">Duplicates skipped</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in uploads %}
+                    <tr>
+                        <td>{{ u.filename }}</td>
+                        <td>{{ u.uploaded_at }}</td>
+                        <td class="amount-cell">{{ u.rows_inserted }}</td>
+                        <td class="amount-cell">{{ u.rows_skipped }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="txn-empty">No statements uploaded yet.</p>
+        {% endif %}
+    </div>
+
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/vendor/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
 {% endblock %}

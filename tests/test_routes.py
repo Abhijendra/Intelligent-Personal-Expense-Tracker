@@ -123,7 +123,7 @@ def test_logout_clears_session(logged_in):
 def test_profile_empty_state(logged_in):
     resp = logged_in.get("/profile")
     assert resp.status_code == 200
-    assert TEST_USER_EMAIL in resp.text
+    assert TEST_USER_NAME.split()[0] in resp.text  # shown in the navbar
     assert "₹0.00" in resp.text
     assert "N/A" in resp.text
 
@@ -420,3 +420,17 @@ def test_init_db_migrates_old_schema(tmp_path, monkeypatch):
     assert conn.execute("SELECT upload_id FROM transactions").fetchone() == (None,)
     assert conn.execute("SELECT COUNT(*) FROM uploads").fetchone() == (0,)
     conn.close()
+
+
+def test_profile_embeds_chart_data(logged_in):
+    import json
+    import re
+
+    seed_transactions()
+    html = logged_in.get("/profile").text
+    match = re.search(r'<script type="application/json" id="chart-data">(.*?)</script>', html, re.S)
+    assert match, "chart-data script missing"
+    data = json.loads(match.group(1))
+    assert all(isinstance(c["value"], float) for c in data["categories"])
+    months = {m["month"]: m["value"] for m in data["monthly"]}
+    assert months == {"2026-04": 400.0, "2026-05": 50.0}
