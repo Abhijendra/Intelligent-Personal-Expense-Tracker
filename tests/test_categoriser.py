@@ -114,7 +114,7 @@ def test_is_likely_person_single_word():
 def test_precheck_skips_without_llm_call(db_conn):
     txn_id = _insert_txn(
         db_conn,
-        txn_note="PAYMENT FROM PHONEPE",
+        txn_note="PAYMENT FROM PHONE",
         beneficiary="RAHUL SHARMA",
     )
 
@@ -150,7 +150,7 @@ def test_postvalidation_invalid_skip_triggers_retry(db_conn):
 def test_postvalidation_valid_skip_accepted(db_conn):
     txn_id = _insert_txn(
         db_conn,
-        txn_note="PAYMENT FROM PHONEPE",
+        txn_note="PAYMENT FROM PHONE",
         beneficiary="RAHUL SHARMA",
     )
 

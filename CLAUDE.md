@@ -67,7 +67,7 @@ app/
   services/
     excel_parser.py           # parse_file() — supports .xlsx (openpyxl) and .xls (xlrd)
     categoriser.py            # categorise_transactions(), recategorise_all_transactions(), llm_categorise_transactions()
-  core/config.py              # pydantic Settings — not wired in yet
+  core/config.py              # pydantic Settings: env vars, .env loading, DB/upload/categories paths
 config/categories.json        # category → [keywords] mapping
 templates/                    # stays at repo root; Flask pointed at it explicitly
   base.html                   # base layout with navbar and footer
@@ -186,7 +186,7 @@ See `requirements.txt`:
 - `flask`, `werkzeug` — web framework and security
 - `openpyxl`, `xlrd>=2.0` — Excel parsing
 - `openai` — LLM categorization fallback
-- `python-dotenv` — `.env` loading
+- `pydantic-settings`, `python-dotenv` — settings and `.env` loading (`app/core/config.py`)
 - `pytest`, `pytest-flask` — testing
 
 ---

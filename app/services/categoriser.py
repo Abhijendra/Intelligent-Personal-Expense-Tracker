@@ -1,14 +1,13 @@
 import json
-import os
 import logging
 import re
-from pathlib import Path
 from openai import OpenAI
+from app.core.config import settings
 from app.db.db import get_db, update_transaction_category
 
 logger = logging.getLogger("categoriser")
 
-CATEGORIES_PATH = Path(__file__).resolve().parent.parent.parent / "config" / "categories.json"
+CATEGORIES_PATH = settings.CATEGORIES_PATH
 
 MERCHANT_KEYWORDS = {
     "cafe", "store", "mart", "hotel", "services", "shop", "foods",
@@ -65,7 +64,8 @@ def llm_categorise_transactions(txn_ids: list[int]) -> None:
     if not rows:
         return
 
-    client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
+    api_key = settings.OPENAI_API_KEY.get_secret_value() if settings.OPENAI_API_KEY else None
+    client = OpenAI(api_key=api_key)
 
     for row in rows:
         if (row["txn_note"].strip().upper() == "PAYMENT FROM PHONE"
@@ -104,7 +104,7 @@ def llm_categorise_transactions(txn_ids: list[int]) -> None:
 
         try:
             response = client.chat.completions.create(
-                model=os.environ.get("OPENAI_MODEL"),
+                model=settings.OPENAI_MODEL,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0,
                 max_tokens=20,
@@ -120,7 +120,7 @@ def llm_categorise_transactions(txn_ids: list[int]) -> None:
                 retry_prompt = prompt + "\n\nIMPORTANT: Do NOT return SKIP. Return a category."
                 try:
                     retry_resp = client.chat.completions.create(
-                        model=os.environ.get("OPENAI_MODEL"),
+                        model=settings.OPENAI_MODEL,
                         messages=[{"role": "user", "content": retry_prompt}],
                         temperature=0,
                         max_tokens=20,

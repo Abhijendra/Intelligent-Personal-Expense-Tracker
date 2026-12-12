@@ -38,7 +38,15 @@ class Settings(BaseSettings):
     # ==========================================
     # 2. Database & Checkpointer Configuration
     # ==========================================
+    # Not used by the Flask app yet (it uses raw sqlite3 via DB_PATH below)
     DATABASE_URL: str = "sqlite+aiosqlite:///./sql_app.db"
+
+    # ==========================================
+    # 2b. Filesystem paths (override via env if needed)
+    # ==========================================
+    DB_PATH: Path = BASE_DIR / "data" / "app.db"
+    UPLOAD_DIR: Path = BASE_DIR / "data" / "uploads"
+    CATEGORIES_PATH: Path = BASE_DIR / "config" / "categories.json"
     
     # ==========================================
     # 3. LLM Provider API Keys & Settings
@@ -46,7 +54,10 @@ class Settings(BaseSettings):
     # SecretStr masks keys in logs/exceptions to prevent accidental leakage
     OPENAI_API_KEY: SecretStr | None = None
     GOOGLE_API_KEY: SecretStr | None = None
-    
+
+    # Model used by the categoriser's LLM fallback
+    OPENAI_MODEL: str = "gpt-4o-mini"
+
     DEFAULT_MODEL_NAME: str = "gpt-5-nano"
     GUARD_MODEL_NAME: str = "gpt-5-nano"
     MODEL_TEMPERATURE: float = 0.0
@@ -64,10 +75,18 @@ class Settings(BaseSettings):
     )
 
     # ==========================================
-    # 5. JWT / Auth
+    # 5. Flask session / Auth
     # ==========================================
+    # Flask session signing key. Override in .env for anything beyond local dev.
+    SECRET_KEY: SecretStr = SecretStr("dev-secret-change-in-prod")
 
-    JWT_SECRET_KEY:SecretStr
+    # Optional developer user, registered on startup if email and password are set
+    DEV_USER_NAME: str | None = None
+    DEV_USER_EMAIL: str | None = None
+    DEV_USER_PASSWORD: SecretStr | None = None
+
+    # JWT is not used by the Flask app yet
+    JWT_SECRET_KEY: SecretStr | None = None
     JWT_ALGORITHM:str = 'HS256'
     JWT_EXPIRE_MINUTES:int = 30
     

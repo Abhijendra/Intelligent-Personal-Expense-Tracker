@@ -1,25 +1,22 @@
 import sqlite3
 import functools
 from pathlib import Path
-from dotenv import load_dotenv
 from flask import Flask, render_template, request, redirect, url_for, session, flash
 from werkzeug.security import generate_password_hash, check_password_hash
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR / ".env")
+from app.core.config import settings, BASE_DIR
 from app.db.db import get_db, init_db, seed_db, create_user, get_user_by_email, insert_transactions
 from app.services.excel_parser import parse_file
 from app.services.categoriser import categorise_transactions, recategorise_all_transactions
 import logging
-import os
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
 logger = logging.getLogger("root")
 
 flask_app = Flask(__name__, template_folder=str(BASE_DIR / "templates"), static_folder=str(BASE_DIR / "static"))
-flask_app.secret_key = os.environ.get("SECRET_KEY") or "dev-secret-change-in-prod" 
+flask_app.secret_key = settings.SECRET_KEY.get_secret_value()
 
-UPLOAD_DIR = BASE_DIR / "data" / "uploads"
+UPLOAD_DIR = settings.UPLOAD_DIR
 
 
 def login_required(f):
@@ -40,11 +37,12 @@ def register(name, email, password):
 with flask_app.app_context():
     init_db()
     # seed_db()
-    dev_username = os.environ.get("DEV_USER_NAME")
-    dev_email = os.environ.get("DEV_USER_EMAIL")
-    dev_password = os.environ.get("DEV_USER_PASSWORD")
-    if dev_email and dev_password:
-        register(dev_username or "Dev", dev_email, dev_password)
+    if settings.DEV_USER_EMAIL and settings.DEV_USER_PASSWORD:
+        register(
+            settings.DEV_USER_NAME or "Dev",
+            settings.DEV_USER_EMAIL,
+            settings.DEV_USER_PASSWORD.get_secret_value(),
+        )
 
 
 # ------------------------------------------------------------------ #

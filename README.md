@@ -34,7 +34,15 @@ Create a `.env` file in the project root:
 ```env
 OPENAI_API_KEY=sk-...
 OPENAI_MODEL=gpt-4o-mini
+
+# Optional
+SECRET_KEY=change-me                 # Flask session key (set this outside local dev)
+DEV_USER_NAME=Dev                    # Registered on startup if email and password are set
+DEV_USER_EMAIL=you@example.com
+DEV_USER_PASSWORD=...
 ```
+
+All settings are defined in `app/core/config.py`.
 
 ```bash
 # Run the app
