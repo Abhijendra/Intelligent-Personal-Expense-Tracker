@@ -8,7 +8,7 @@ This document provides guidance for Claude Code when working within this reposit
 
 ```bash
 # Run the app (port 5003)
-source .venv/bin/activate && python app.py
+source .venv/bin/activate && python -m app.main
 
 # Run all tests
 source .venv/bin/activate && pytest
@@ -20,7 +20,7 @@ source .venv/bin/activate && pytest tests/test_foo.py
 pip install -r requirements.txt
 ```
 
-> The application automatically initializes the SQLite database (`data/app.db`) on startup via `init_db()` inside an `app_context` block in `app.py`. `seed_db()` is currently commented out.
+> The application automatically initializes the SQLite database (`data/app.db`) on startup via `init_db()` inside an `app_context` block in `app/main.py`. `seed_db()` is currently commented out.
 
 ---
 
@@ -60,14 +60,16 @@ pip install -r requirements.txt
 ### File Structure
 
 ```
-app.py                        # Flask app, routes, startup
+app/
+  main.py                     # Flask app (flask_app), routes, startup
+  db/
+    db.py                     # get_db, init_db, seed_db, insert_transactions, update_transaction_category
+  services/
+    excel_parser.py           # parse_file() — supports .xlsx (openpyxl) and .xls (xlrd)
+    categoriser.py            # categorise_transactions(), recategorise_all_transactions(), llm_categorise_transactions()
+  core/config.py              # pydantic Settings — not wired in yet
 config/categories.json        # category → [keywords] mapping
-database/
-  db.py                       # get_db, init_db, seed_db, insert_transactions, update_transaction_category
-services/
-  excel_parser.py             # parse_file() — supports .xlsx (openpyxl) and .xls (xlrd)
-  categoriser.py              # categorise_transactions(), recategorise_all_transactions(), llm_categorise_transactions()
-templates/
+templates/                    # stays at repo root; Flask pointed at it explicitly
   base.html                   # base layout with navbar and footer
   landing.html, login.html, profile.html, privacy.html, terms.html
 static/
@@ -84,7 +86,7 @@ tests/
 ### Request Flow
 
 ```
-app.py → Route Handler → database/db.py → SQLite (data/app.db)
+app/main.py → Route Handler → app/db/db.py → SQLite (data/app.db)
 ```
 
 ### Database Schema
@@ -144,7 +146,7 @@ Duplicate detection: `UNIQUE(date, beneficiary, txn_note, withdraw_amount, depos
 ## Auth & Users
 
 - `login_required` decorator redirects unauthenticated users to `/login`
-- No public registration; users are created via the `register()` helper in `app.py`
+- No public registration; users are created via the `register()` helper in `app/main.py`
 - A hardcoded developer user (`abhijendra.work@outlook.com`) is registered on startup (silently ignored if already exists)
 - Demo credentials (seeded when `users` table is empty — currently `seed_db()` is commented out):
   - **Email**: `demo@spendly.com`
@@ -154,7 +156,7 @@ Duplicate detection: `UNIQUE(date, beneficiary, txn_note, withdraw_amount, depos
 
 ## Excel Parsing
 
-`services/excel_parser.py` → `parse_file(path)` dispatches to:
+`app/services/excel_parser.py` → `parse_file(path)` dispatches to:
 
 - `_parse_xlsx()` — uses `openpyxl`
 - `_parse_xls()` — uses `xlrd`

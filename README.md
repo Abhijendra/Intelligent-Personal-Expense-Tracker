@@ -38,7 +38,7 @@ OPENAI_MODEL=gpt-4o-mini
 
 ```bash
 # Run the app
-python app.py
+python -m app.main
 ```
 
 Open [http://localhost:5003](http://localhost:5003) and log in with:
@@ -84,14 +84,15 @@ UPI narrations (`UPI-<beneficiary>@...-<note>`) are automatically split into a b
 ## Project Structure
 
 ```
-├── app.py                    # Flask app and routes
+├── app/
+│   ├── main.py               # Flask app (flask_app), routes, startup
+│   ├── db/
+│   │   └── db.py             # SQLite helpers (no ORM)
+│   └── services/
+│       ├── excel_parser.py   # .xlsx and .xls parsing
+│       └── categoriser.py    # keyword + LLM categorization
 ├── config/
 │   └── categories.json       # category → [keywords] mapping
-├── database/
-│   └── db.py                 # SQLite helpers (no ORM)
-├── services/
-│   ├── excel_parser.py       # .xlsx and .xls parsing
-│   └── categoriser.py        # keyword + LLM categorization
 ├── templates/                # Jinja2 templates (extend base.html)
 ├── static/                   # CSS and JS
 ├── data/

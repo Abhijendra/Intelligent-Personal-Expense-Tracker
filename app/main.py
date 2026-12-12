@@ -5,20 +5,21 @@ from dotenv import load_dotenv
 from flask import Flask, render_template, request, redirect, url_for, session, flash
 from werkzeug.security import generate_password_hash, check_password_hash
 
-load_dotenv()
-from database.db import get_db, init_db, seed_db, create_user, get_user_by_email, insert_transactions
-from services.excel_parser import parse_file
-from services.categoriser import categorise_transactions, recategorise_all_transactions
+BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env")
+from app.db.db import get_db, init_db, seed_db, create_user, get_user_by_email, insert_transactions
+from app.services.excel_parser import parse_file
+from app.services.categoriser import categorise_transactions, recategorise_all_transactions
 import logging
 import os
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
 logger = logging.getLogger("root")
 
-app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY") or "dev-secret-change-in-prod" 
+flask_app = Flask(__name__, template_folder=str(BASE_DIR / "templates"), static_folder=str(BASE_DIR / "static"))
+flask_app.secret_key = os.environ.get("SECRET_KEY") or "dev-secret-change-in-prod" 
 
-UPLOAD_DIR = Path("data/uploads")
+UPLOAD_DIR = BASE_DIR / "data" / "uploads"
 
 
 def login_required(f):
@@ -36,7 +37,7 @@ def register(name, email, password):
         return "An account with that email already exists."
     return f"success: {user_id} created"
 
-with app.app_context():
+with flask_app.app_context():
     init_db()
     # seed_db()
     dev_username = os.environ.get("DEV_USER_NAME")
@@ -50,22 +51,22 @@ with app.app_context():
 # Routes                                                              #
 # ------------------------------------------------------------------ #
 
-@app.route("/")
+@flask_app.route("/")
 def landing():
     return render_template("landing.html")
 
 
-@app.route("/terms")
+@flask_app.route("/terms")
 def terms():
     return render_template("terms.html")
 
 
-@app.route("/privacy")
+@flask_app.route("/privacy")
 def privacy():
     return render_template("privacy.html")
 
 
-@app.route("/login", methods=["GET", "POST"])
+@flask_app.route("/login", methods=["GET", "POST"])
 def login():
     if session.get("user_id"):
         return redirect(url_for("profile"))
@@ -85,13 +86,13 @@ def login():
 # Placeholder routes — students will implement these                  #
 # ------------------------------------------------------------------ #
 
-@app.route("/logout")
+@flask_app.route("/logout")
 def logout():
     session.clear()
     return redirect(url_for("landing"))
 
 
-@app.route("/profile")
+@flask_app.route("/profile")
 @login_required
 def profile():
     conn = get_db()
@@ -194,7 +195,7 @@ def profile():
                            start_date=start_date, end_date=end_date)
 
 
-@app.route("/upload", methods=["POST"])
+@flask_app.route("/upload", methods=["POST"])
 @login_required
 def upload():
     file = request.files.get("statement")
@@ -218,18 +219,18 @@ def upload():
     return redirect(url_for("profile"))
 
 
-@app.route("/refresh-categories", methods=["POST"])
+@flask_app.route("/refresh-categories", methods=["POST"])
 @login_required
 def refresh_categories():
     updated = recategorise_all_transactions()
     return {"status": "ok", "updated": updated}
 
 
-@app.route("/category/add")
+@flask_app.route("/category/add")
 @login_required
 def add_item_in_category():
     return "Add item"
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5003)
+    flask_app.run(debug=True, port=5003)

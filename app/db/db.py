@@ -2,7 +2,7 @@ import sqlite3
 from pathlib import Path
 from werkzeug.security import generate_password_hash, check_password_hash
 
-DB_PATH = Path(__file__).parent.parent / "data" / "app.db"
+DB_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "app.db"
 
 
 def get_db():

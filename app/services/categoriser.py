@@ -4,11 +4,11 @@ import logging
 import re
 from pathlib import Path
 from openai import OpenAI
-from database.db import get_db, update_transaction_category
+from app.db.db import get_db, update_transaction_category
 
 logger = logging.getLogger("categoriser")
 
-CATEGORIES_PATH = Path(__file__).parent.parent / "config" / "categories.json"
+CATEGORIES_PATH = Path(__file__).resolve().parent.parent.parent / "config" / "categories.json"
 
 MERCHANT_KEYWORDS = {
     "cafe", "store", "mart", "hotel", "services", "shop", "foods",
