@@ -6,3 +6,5 @@ __pycache__/
 data/
 .env
 config/categories.json
+nohup.out
+.claude/
