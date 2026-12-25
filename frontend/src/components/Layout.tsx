@@ -57,8 +57,6 @@ export default function Layout() {
           <span className="brand-icon">◈</span>
           <span className="footer-name">Spendly</span>
           <p className="footer-copy">Track every rupee. Own your finances.</p>
-          <Link to="/terms">Terms and Conditions</Link>
-          <Link to="/privacy">Privacy Policy</Link>
         </div>
       </footer>
     </>

@@ -94,7 +94,7 @@ frontend/                     # React 19 + Vite + TypeScript
     context/                  # signed-in user (useAuth), toasts (useToast)
     hooks/useDashboard.ts     # loads and reloads dashboard data
     components/               # Layout, ProtectedRoute, VideoModal, dashboard/*
-    pages/                    # Landing, Login, Profile, Terms, Privacy, NotFound
+    pages/                    # Landing, Login, Profile, NotFound
     styles/                   # style.css (shared); landing.css and dashboard.css are scoped to a wrapper class
     test/                     # Vitest + Testing Library
 data/
@@ -167,7 +167,7 @@ Duplicate detection: `UNIQUE(date, beneficiary, txn_note, withdraw_amount, depos
 | POST   | `/api/transactions/{id}/category` | Yes  | Set a category manually, or `__auto__` to reset |
 | GET    | anything else                     | No   | The React app (unknown `/api/*` gives 404)   |
 
-Protected API routes return 401 when signed out. React pages: `/`, `/login`, `/profile` (signed-in only), `/terms`, `/privacy`.
+Protected API routes return 401 when signed out. React pages: `/`, `/login`, `/profile` (signed-in only).
 
 ### Profile Page Features
 
