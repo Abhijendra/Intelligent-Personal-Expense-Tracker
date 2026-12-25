@@ -16,13 +16,13 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelna
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    # seed_db()
     if settings.DEV_USER_EMAIL and settings.DEV_USER_PASSWORD:
         register(
             settings.DEV_USER_NAME or "Dev",
             settings.DEV_USER_EMAIL,
             settings.DEV_USER_PASSWORD.get_secret_value(),
         )
+    # seed_db()  # after register(): the sample rows belong to the developer user
     yield
     close_pool()
 

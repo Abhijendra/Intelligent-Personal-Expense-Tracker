@@ -114,7 +114,7 @@ def test_set_category_and_reset(logged_in):
 def test_refresh_categories(logged_in, monkeypatch):
     import app.api.transactions as transactions
 
-    monkeypatch.setattr(transactions, "recategorise_all_transactions", lambda: 7)
+    monkeypatch.setattr(transactions, "recategorise_all_transactions", lambda user_id: 7)
     assert logged_in.post("/api/refresh-categories").json() == {"status": "ok", "updated": 7}
 
 

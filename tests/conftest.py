@@ -53,12 +53,28 @@ def _empty_tables():
         conn.execute("DELETE FROM uploads")
 
 
+def make_user(email) -> int:
+    """The id of the user with this email, created if missing."""
+    from app.db.db import get_user_by_email
+    from app.services.users import register
+
+    if get_user_by_email(email) is None:
+        register(TEST_USER_NAME, email, TEST_USER_PASSWORD)
+    return get_user_by_email(email)["id"]
+
+
+def owner_id() -> int:
+    """The signed-in test user, who is also the DEV_USER_EMAIL account."""
+    return make_user(TEST_USER_EMAIL)
+
+
 @pytest.fixture
 def db():
     """Empty tables, for tests that don't go through the API."""
     from app.db.db import init_db
 
     init_db()
+    make_user(TEST_USER_EMAIL)
     _empty_tables()
 
 
@@ -86,7 +102,7 @@ def no_llm(monkeypatch):
     import app.api.transactions as transactions
 
     calls = []
-    monkeypatch.setattr(transactions, "categorise_transactions", lambda ids: calls.append(list(ids)))
+    monkeypatch.setattr(transactions, "categorise_transactions", lambda user_id, ids: calls.append(list(ids)))
     return calls
 
 

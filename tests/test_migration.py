@@ -6,6 +6,7 @@ import pytest
 from app.db.db import (create_upload, get_db, get_transaction, get_user_by_email,
                        insert_transactions, list_uploads)
 from scripts.migrate_sqlite_to_postgres import migrate
+from tests.conftest import owner_id
 
 
 @pytest.fixture
@@ -31,17 +32,17 @@ def old_db(tmp_path):
 def test_migrate_copies_everything(db, old_db):
     assert migrate(old_db) == {"users": 1, "uploads": 1, "transactions": 2}
 
-    txn = get_transaction(20)
+    txn = get_transaction(owner_id(), 20)
     assert (str(txn["withdraw_amount"]), txn["category"], txn["category_source"]) == (
         "1234567.89", "food", "manual")
     assert get_user_by_email("old@example.com")["password_hash"] == "hash"
-    [upload] = list_uploads()
+    [upload] = list_uploads(owner_id())
     assert (upload["id"], upload["uploaded_at"]) == (7, "2026-01-02 10:00:00")
 
     # New rows continue after the copied ids
-    assert create_upload("feb.xls") == 8
-    new = insert_transactions([{"date": "2026-02-01", "beneficiary": "C", "txn_note": "",
-                                "withdraw_amount": 1, "deposit_amount": 0, "category": None}])
+    assert create_upload(owner_id(), "feb.xls") == 8
+    new = insert_transactions(owner_id(), [{"date": "2026-02-01", "beneficiary": "C", "txn_note": "",
+                                            "withdraw_amount": 1, "deposit_amount": 0, "category": None}])
     assert new["ids"] == [31]
 
 

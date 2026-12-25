@@ -5,13 +5,13 @@ import openpyxl
 import pytest
 
 from app.services.excel_parser import parse_file, parse_upi_ref
-from tests.conftest import make_statement_xlsx, post_file
+from tests.conftest import make_statement_xlsx, owner_id, post_file
 
 
 def seed_transactions():
     from app.db.db import insert_transactions
 
-    insert_transactions([
+    insert_transactions(owner_id(), [
         {"date": "2026-04-01", "beneficiary": "Big Bazaar", "txn_note": "groceries",
          "withdraw_amount": 300.0, "deposit_amount": 0.0, "category": "Groceries"},
         {"date": "2026-04-10", "beneficiary": "Zomato", "txn_note": "dinner",
@@ -194,7 +194,7 @@ def test_init_db_upgrades_old_transactions_table(db):
     init_db()
     init_db()  # safe to repeat
 
-    result = insert_transactions([{**payment, "occurrence": 1}, {**payment, "occurrence": 2}])
+    result = insert_transactions(owner_id(), [{**payment, "occurrence": 1}, {**payment, "occurrence": 2}])
     assert (result["inserted"], result["skipped"]) == (1, 1)
     with get_db() as conn:
         old = conn.execute("SELECT category, occurrence, upi_ref FROM transactions ORDER BY id").fetchone()
@@ -215,7 +215,7 @@ def _txn_row(txn_id):
 def _insert_one(withdraw=100.0, deposit=0.0, category="food", note="x"):
     from app.db.db import insert_transactions
 
-    return insert_transactions([{
+    return insert_transactions(owner_id(), [{
         "date": "2026-04-01", "beneficiary": "B", "txn_note": note,
         "withdraw_amount": withdraw, "deposit_amount": deposit, "category": category,
     }])["ids"][0]

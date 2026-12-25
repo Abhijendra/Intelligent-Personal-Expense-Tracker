@@ -27,7 +27,7 @@ source .venv/bin/activate && pytest tests/test_foo.py
 pip install -r requirements.txt
 ```
 
-> The application automatically creates any missing PostgreSQL tables on startup via `init_db()` in the FastAPI `lifespan` handler in `app/main.py`. `seed_db()` is currently commented out.
+> The application automatically creates any missing PostgreSQL tables on startup via `init_db()` in the FastAPI `lifespan` handler in `app/main.py`, and upgrades older ones (rows without an owner go to the `DEV_USER_EMAIL` account; startup stops with an error if that account doesn't exist). `seed_db()` is currently commented out.
 
 ---
 
@@ -53,7 +53,7 @@ pip install -r requirements.txt
 ### Category Management
 
 - Users can view and edit `categories.json` via the UI (not direct file exposure)
-- Editing a category triggers re-categorization of all transactions via `/api/refresh-categories`
+- Editing a category triggers re-categorization of the signed-in user's transactions via `/api/refresh-categories`
 
 ---
 
@@ -103,7 +103,7 @@ scripts/
   backfill_uploads.py            # one-off: rebuild upload history from old Excel files (preview unless --save)
 tests/
   conftest.py                 # runs tests in a temporary PostgreSQL schema, dropped afterwards
-  test_api.py, test_routes.py, test_categoriser.py, test_migration.py, test_backfill.py
+  test_api.py, test_routes.py, test_categoriser.py, test_migration.py, test_backfill.py, test_per_user.py
 ```
 
 ### Request Flow
@@ -129,6 +129,7 @@ React (frontend/src/api/client.ts) → app/main.py → app/api/<router> → app/
 | Column         | Type    |
 |----------------|---------|
 | id             | INTEGER PK (identity) |
+| user_id        | INTEGER NOT NULL | Owner, references `users.id` |
 | date           | TEXT    | `YYYY-MM-DD`; unrecognised formats are kept as-is |
 | beneficiary    | TEXT    |
 | txn_note       | TEXT    |
@@ -145,13 +146,14 @@ React (frontend/src/api/client.ts) → app/main.py → app/api/<router> → app/
 | Column        | Type    |
 |---------------|---------|
 | id            | INTEGER PK (identity) |
+| user_id       | INTEGER NOT NULL, references `users.id` |
 | filename      | TEXT    |
 | stored_path   | TEXT    | only set on uploads made when files were still kept; NULL on new ones |
 | uploaded_at   | TIMESTAMPTZ |
 | rows_inserted | INTEGER |
 | rows_skipped  | INTEGER |
 
-Duplicate detection: `UNIQUE(date, beneficiary, txn_note, withdraw_amount, deposit_amount, occurrence)`. `occurrence` keeps identical payments made on the same day; the parser assigns it per statement, so re-uploads are still skipped.
+Duplicate detection: `UNIQUE(user_id, date, beneficiary, txn_note, withdraw_amount, deposit_amount, occurrence)`. Payments are only compared with the same user's payments. `occurrence` keeps identical payments made on the same day; the parser assigns it per statement, so re-uploads are still skipped.
 
 > Note: The column is `withdraw_amount` (not `withdrawal_amount` as in earlier docs).
 
@@ -166,7 +168,7 @@ Duplicate detection: `UNIQUE(date, beneficiary, txn_note, withdraw_amount, depos
 | GET    | `/api/me`                         | Yes  | Signed-in user                               |
 | GET    | `/api/dashboard`                  | Yes  | Stats, transactions, categories, monthly totals, uploads |
 | POST   | `/api/upload`                     | Yes  | Upload `.xls`/`.xlsx`, parse, insert, categorize |
-| POST   | `/api/refresh-categories`         | Yes  | Re-run categorization on all transactions    |
+| POST   | `/api/refresh-categories`         | Yes  | Re-run categorization on the user's transactions |
 | POST   | `/api/transactions/{id}/category` | Yes  | Set a category manually, or `__auto__` to reset |
 | GET    | anything else                     | No   | The React app (unknown `/api/*` gives 404)   |
 
@@ -185,6 +187,7 @@ Protected API routes return 401 when signed out. React pages: `/`, `/login`, and
 ## Auth & Users
 
 - `login_required` dependency returns 401; React then shows `/login`
+- `login_required` returns the user's id. Every query on `transactions` or `uploads` must filter by it (`user_id` is the first argument of these functions); another user's transaction gives 404
 - No public registration; users are created via the `register()` helper in `app/services/users.py`
 - A hardcoded developer user (`abhijendra.work@outlook.com`) is registered on startup (silently ignored if already exists)
 - Demo credentials (seeded when `users` table is empty — currently `seed_db()` is commented out):

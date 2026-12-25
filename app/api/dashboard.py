@@ -11,6 +11,7 @@ router = APIRouter()
 
 
 @router.get("/dashboard", response_model=Dashboard)
-def dashboard(_: int = Depends(login_required), start_date: str = "", end_date: str = ""):
-    report = get_spending_report(start_date.strip(), end_date.strip())
-    return {**report, "category_options": get_category_names(), "uploads": list_uploads()}
+def dashboard(user_id: int = Depends(login_required), start_date: str = "", end_date: str = ""):
+    report = get_spending_report(user_id, start_date.strip(), end_date.strip())
+    return {**report, "category_options": get_category_names(),
+            "uploads": list_uploads(user_id)}

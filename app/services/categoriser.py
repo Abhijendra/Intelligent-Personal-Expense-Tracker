@@ -51,7 +51,7 @@ def _match_keyword(text: str, categories: dict) -> str | None:
     return None
 
 
-def llm_categorise_transactions(txn_ids: list[int]) -> None:
+def llm_categorise_transactions(user_id: int, txn_ids: list[int]) -> None:
     if not txn_ids:
         return
 
@@ -62,8 +62,9 @@ def llm_categorise_transactions(txn_ids: list[int]) -> None:
     with get_db() as conn:
         rows = conn.execute(
             "SELECT id, txn_note, beneficiary, withdraw_amount FROM transactions "
-            "WHERE id = ANY(%s) AND category IS NULL AND withdraw_amount > 0 ORDER BY id",
-            (txn_ids,),
+            "WHERE user_id = %s AND id = ANY(%s) AND category IS NULL AND withdraw_amount > 0 "
+            "ORDER BY id",
+            (user_id, txn_ids),
         ).fetchall()
 
     if not rows:
@@ -139,18 +140,21 @@ def llm_categorise_transactions(txn_ids: list[int]) -> None:
             if canonical is None:
                 continue
 
-            update_transaction_category(row["id"], canonical, source="llm")
+            update_transaction_category(user_id, row["id"], canonical, source="llm")
         except Exception as e:
             logger.error("LLM categorization failed for txn %s: %s", row["id"], e)
 
 
-def recategorise_all_transactions() -> int:
+def recategorise_all_transactions(user_id: int) -> int:
+    """Re-run keyword matching on the user's rows, except ones set manually."""
     categories = _load_categories()
     with get_db() as conn:
         # IS DISTINCT FROM also matches rows where category_source is NULL
         rows = conn.execute(
             "SELECT id, txn_note, beneficiary FROM transactions "
-            "WHERE withdraw_amount > 0 AND category_source IS DISTINCT FROM 'manual'"
+            "WHERE user_id = %s AND withdraw_amount > 0 "
+            "AND category_source IS DISTINCT FROM 'manual'",
+            (user_id,),
         ).fetchall()
 
     updated = 0
@@ -160,20 +164,20 @@ def recategorise_all_transactions() -> int:
             or _match_keyword(row["beneficiary"], categories)
         )
         if category:
-            update_transaction_category(row["id"], category)
+            update_transaction_category(user_id, row["id"], category)
             updated += 1
     return updated
 
 
-def categorise_transactions(txn_ids: list[int]) -> None:
+def categorise_transactions(user_id: int, txn_ids: list[int]) -> None:
     if not txn_ids:
         return
     categories = _load_categories()
     with get_db() as conn:
         rows = conn.execute(
             "SELECT id, txn_note, beneficiary, withdraw_amount "
-            "FROM transactions WHERE id = ANY(%s)",
-            (txn_ids,),
+            "FROM transactions WHERE user_id = %s AND id = ANY(%s)",
+            (user_id, txn_ids),
         ).fetchall()
 
     for row in rows:
@@ -184,6 +188,6 @@ def categorise_transactions(txn_ids: list[int]) -> None:
             or _match_keyword(row["beneficiary"], categories)
         )
         if category:
-            update_transaction_category(row["id"], category)
+            update_transaction_category(user_id, row["id"], category)
 
-    llm_categorise_transactions(txn_ids)
+    llm_categorise_transactions(user_id, txn_ids)
