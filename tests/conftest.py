@@ -40,7 +40,9 @@ def db_conn():
             txn_note        TEXT    NOT NULL DEFAULT '',
             withdraw_amount REAL    NOT NULL,
             deposit_amount  REAL    NOT NULL,
-            category        TEXT
+            category        TEXT,
+            category_source TEXT,
+            upload_id       INTEGER
         )
     """)
     conn.commit()
@@ -48,11 +50,7 @@ def db_conn():
     conn.close()
 
 
-# ------------------------------------------------------------------ #
-# Route-test helpers                                                  #
-# These are the ONLY places that know which web framework is in use,  #
-# so test_routes.py stays unchanged across a Flask -> FastAPI move.   #
-# ------------------------------------------------------------------ #
+# Route-test helpers
 @pytest.fixture
 def client():
     """Fresh test client with an empty transactions table."""
@@ -61,27 +59,37 @@ def client():
     from app.db.db import get_db
 
     # Entering the context runs the lifespan (init_db + dev user registration)
-    with TestClient(app, follow_redirects=False) as c:
+    with TestClient(app) as c:
         conn = get_db()
         conn.execute("DELETE FROM transactions")
+        conn.execute("DELETE FROM uploads")
         conn.commit()
         conn.close()
         yield c
 
 
 def post_file(client, url, field, filename, content: bytes):
-    """POST a multipart file upload, following redirects."""
-    return client.post(url, files={field: (filename, BytesIO(content))},
-                       follow_redirects=True)
+    """POST a multipart file upload."""
+    return client.post(url, files={field: (filename, BytesIO(content))})
+
+
+@pytest.fixture
+def no_llm(monkeypatch):
+    """Upload calls categorise_transactions, which may hit OpenAI. Stub it."""
+    import app.api.transactions as transactions
+
+    calls = []
+    monkeypatch.setattr(transactions, "categorise_transactions", lambda ids: calls.append(list(ids)))
+    return calls
 
 
 @pytest.fixture
 def logged_in(client):
     resp = client.post(
-        "/login",
-        data={"email": TEST_USER_EMAIL, "password": TEST_USER_PASSWORD},
+        "/api/login",
+        json={"email": TEST_USER_EMAIL, "password": TEST_USER_PASSWORD},
     )
-    assert resp.status_code in (302, 303, 307)
+    assert resp.status_code == 200
     return client
 
 

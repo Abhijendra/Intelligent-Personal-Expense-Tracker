@@ -8,7 +8,14 @@ This document provides guidance for Claude Code when working within this reposit
 
 ```bash
 # Run the app (port 5003)
-source .venv/bin/activate && python -m app.main   # or: uvicorn app.main:app --port 5003 --reload
+(cd frontend && npm install && npm run build)      # build the React pages first
+source .venv/bin/activate && python -m app.main   # or: uvicorn app.main:app --port 5003 --reload --reload-dir app
+
+# Frontend development: keep the app running and, in a second terminal, open port 5173
+cd frontend && npm run dev
+
+# Frontend checks
+cd frontend && npm run build && npm run lint && npm test
 
 # Run all tests
 source .venv/bin/activate && pytest
@@ -26,7 +33,7 @@ pip install -r requirements.txt
 
 ## Project Overview
 
-**Spendly** is a FastAPI + SQLite personal expense tracker. Users upload bank statement Excel files to track and categorize spending.
+**Spendly** is a personal expense tracker with a FastAPI + SQLite backend and a React + TypeScript frontend. Users upload bank statement Excel files to track and categorize spending.
 
 ### Core Workflow
 
@@ -46,13 +53,14 @@ pip install -r requirements.txt
 ### Category Management
 
 - Users can view and edit `categories.json` via the UI (not direct file exposure)
-- Editing a category triggers re-categorization of all transactions via `/refresh-categories`
+- Editing a category triggers re-categorization of all transactions via `/api/refresh-categories`
 
 ---
 
 ## Architecture
 
 - **Python**: 3.12
+- **Frontend**: React 19, Vite, TypeScript, built to `frontend/dist` and served by FastAPI
 - **Environment**: `.venv/`
 - **Database**: SQLite at `data/app.db` (raw `sqlite3`, no ORM)
 - **LLM**: OpenAI API (`OPENAI_API_KEY`, `OPENAI_MODEL` env vars via `.env`)
@@ -61,41 +69,46 @@ pip install -r requirements.txt
 
 ```
 app/
-  main.py                     # FastAPI app (`app`): lifespan, middleware, includes routers
+  main.py                     # FastAPI app (`app`): lifespan, middleware, includes routers under /api
   api/                        # route modules, one APIRouter each
-    deps.py                   # login_required dependency, LoginRequired
-    pages.py                  # /, /terms, /privacy
-    auth.py                   # /login, /logout
-    profile.py                # /profile
-    transactions.py           # /upload, /refresh-categories, /category/add
+    deps.py                   # login_required dependency (401 when signed out)
+    schemas.py                # Pydantic models for the JSON; mirrored in frontend/src/api/types.ts
+    auth.py                   # /api/login, /api/logout, /api/me
+    dashboard.py              # /api/dashboard
+    transactions.py           # /api/upload, /api/refresh-categories, /api/transactions/{id}/category
+    frontend.py               # serves frontend/dist for every non-API address
   db/
     db.py                     # get_db, init_db, seed_db, insert_transactions, update_transaction_category
   services/
     excel_parser.py           # parse_file() — supports .xlsx (openpyxl) and .xls (xlrd)
-    profile.py                # get_user_profile(), get_spending_report() — /profile queries
+    profile.py                # get_user_profile(), get_spending_report() — dashboard queries
     users.py                  # register()
     categoriser.py            # categorise_transactions(), recategorise_all_transactions(), llm_categorise_transactions()
   core/config.py              # pydantic Settings: env vars, .env loading, DB/upload/categories paths
-  core/web.py                 # templates, url_for, flash(), render(), redirect()
 config/categories.json        # category → [keywords] mapping
-templates/                    # stays at repo root; Flask pointed at it explicitly
-  base.html                   # base layout with navbar and footer
-  landing.html, login.html, profile.html, privacy.html, terms.html
-static/
-  css/style.css, css/landing.css
-  js/main.js
+frontend/                     # React 19 + Vite + TypeScript
+  vite.config.ts              # dev server forwards /api to port 5003 (override with API_URL)
+  src/
+    App.tsx                   # page routes
+    api/client.ts, types.ts   # every backend call; response types
+    context/                  # signed-in user (useAuth), toasts (useToast)
+    hooks/useDashboard.ts     # loads and reloads dashboard data
+    components/               # Layout, ProtectedRoute, VideoModal, dashboard/*
+    pages/                    # Landing, Login, Profile, NotFound
+    styles/                   # style.css (shared); landing.css and dashboard.css are scoped to a wrapper class
+    test/                     # Vitest + Testing Library
 data/
   app.db                      # SQLite database
   uploads/                    # uploaded Excel files
 tests/
   conftest.py
-  test_categoriser.py
+  test_api.py, test_routes.py, test_categoriser.py
 ```
 
 ### Request Flow
 
 ```
-app/main.py → app/api/<router> → Route Handler → app/db/db.py → SQLite (data/app.db)
+React (frontend/src/api/client.ts) → app/main.py → app/api/<router> → app/db/db.py → SQLite (data/app.db)
 ```
 
 ### Database Schema
@@ -121,6 +134,19 @@ app/main.py → app/api/<router> → Route Handler → app/db/db.py → SQLite (
 | withdraw_amount| REAL    |
 | deposit_amount | REAL    |
 | category       | TEXT    |
+| category_source| TEXT    | `keyword` / `llm` / `manual`; NULL on old rows |
+| upload_id      | INTEGER | Source `uploads.id`; NULL on rows imported before upload history existed |
+
+**`uploads`** — one row per successfully imported statement
+
+| Column        | Type    |
+|---------------|---------|
+| id            | INTEGER PK AUTOINCREMENT |
+| filename      | TEXT    |
+| stored_path   | TEXT    | saved as `data/uploads/<id>_<filename>` so re-uploads never overwrite |
+| uploaded_at   | TEXT    |
+| rows_inserted | INTEGER |
+| rows_skipped  | INTEGER |
 
 Duplicate detection: `UNIQUE(date, beneficiary, txn_note, withdraw_amount, deposit_amount)`
 
@@ -130,18 +156,18 @@ Duplicate detection: `UNIQUE(date, beneficiary, txn_note, withdraw_amount, depos
 
 ## Routes
 
-| Method | Path                  | Auth | Description                                  |
-|--------|-----------------------|------|----------------------------------------------|
-| GET    | `/`                   | No   | Landing page                                 |
-| GET    | `/login`              | No   | Login form                                   |
-| POST   | `/login`              | No   | Authenticate user                            |
-| GET    | `/logout`             | Yes  | Clear session, redirect to landing           |
-| GET    | `/profile`            | Yes  | Dashboard: stats, transactions, categories   |
-| POST   | `/upload`             | Yes  | Upload `.xls`/`.xlsx`, parse, insert, categorize |
-| POST   | `/refresh-categories` | Yes  | Re-run keyword categorization on all transactions |
-| GET    | `/terms`              | No   | Terms of service                             |
-| GET    | `/privacy`            | No   | Privacy policy                               |
-| GET    | `/category/add`       | Yes  | Placeholder — not yet implemented            |
+| Method | Path                              | Auth | Description                                  |
+|--------|-----------------------------------|------|----------------------------------------------|
+| POST   | `/api/login`                      | No   | JSON `{email, password}`; sets the session cookie |
+| POST   | `/api/logout`                     | No   | Clear session                                |
+| GET    | `/api/me`                         | Yes  | Signed-in user                               |
+| GET    | `/api/dashboard`                  | Yes  | Stats, transactions, categories, monthly totals, uploads |
+| POST   | `/api/upload`                     | Yes  | Upload `.xls`/`.xlsx`, parse, insert, categorize |
+| POST   | `/api/refresh-categories`         | Yes  | Re-run categorization on all transactions    |
+| POST   | `/api/transactions/{id}/category` | Yes  | Set a category manually, or `__auto__` to reset |
+| GET    | anything else                     | No   | The React app (unknown `/api/*` gives 404)   |
+
+Protected API routes return 401 when signed out. React pages: `/`, `/login`, `/profile` (signed-in only).
 
 ### Profile Page Features
 
@@ -149,13 +175,14 @@ Duplicate detection: `UNIQUE(date, beneficiary, txn_note, withdraw_amount, depos
 - Date range filter (`start_date`, `end_date` query params)
 - Full transaction list (all matching transactions, newest first)
 - Category breakdown with spend percentages; `Miscellaneous` always shown last
+- "Uploaded Statements" table (filename, date, imported / duplicates skipped), newest first; unreadable uploads are not recorded
 
 ---
 
 ## Auth & Users
 
-- `login_required` decorator redirects unauthenticated users to `/login`
-- No public registration; users are created via the `register()` helper in `app/main.py`
+- `login_required` dependency returns 401; React then shows `/login`
+- No public registration; users are created via the `register()` helper in `app/services/users.py`
 - A hardcoded developer user (`abhijendra.work@outlook.com`) is registered on startup (silently ignored if already exists)
 - Demo credentials (seeded when `users` table is empty — currently `seed_db()` is commented out):
   - **Email**: `demo@spendly.com`
@@ -185,7 +212,8 @@ Both parsers:
 - Use `pathlib` for all file system and path operations (not `os`)
 - No ORM — use raw `sqlite3` throughout
 - Routes are plain `def` (threadpool), not `async def`, because sqlite3/openpyxl/OpenAI calls block
-- Templates all extend `templates/base.html`
+- Frontend: small function components, no state library; all backend calls go through `api/client.ts`
+- Change `app/api/schemas.py` and `frontend/src/api/types.ts` together
 
 ---
 
@@ -193,15 +221,17 @@ Both parsers:
 
 See `requirements.txt`:
 
-- `fastapi`, `uvicorn`, `python-multipart`, `itsdangerous`, `jinja2` — web framework, server, form/upload parsing, signed sessions, templates
+- `fastapi`, `uvicorn`, `python-multipart`, `itsdangerous` — web framework, server, upload parsing, signed sessions
 - `werkzeug` — password hashing only
 - `openpyxl`, `xlrd>=2.0` — Excel parsing
 - `openai` — LLM categorization fallback
 - `pydantic-settings`, `python-dotenv` — settings and `.env` loading (`app/core/config.py`)
-- `pytest`, `httpx` — testing (route tests in `tests/test_routes.py` use FastAPI's `TestClient`)
+- `pytest`, `httpx` — testing (API tests use FastAPI's `TestClient`)
+
+Frontend: see `frontend/package.json` — `react-router`, `chart.js` + `react-chartjs-2`, `vitest` + Testing Library
 
 ---
 
 ## Work in Progress
 
-- `/category/add` returns a placeholder string — category add/edit UI is not yet implemented
+- Category add/edit UI is not yet implemented

@@ -1,6 +1,6 @@
 # Spendly - An AI based personal expense tracker
 
-A personal expense tracker built with Flask and SQLite. Upload your bank statement and Spendly automatically categorizes your transactions — using keyword rules first, then an OpenAI LLM as a fallback.
+A personal expense tracker built with FastAPI, SQLite and React. Upload your bank statement and Spendly automatically categorizes your transactions — using keyword rules first, then an OpenAI LLM as a fallback.
 
 ---
 
@@ -18,7 +18,7 @@ A personal expense tracker built with Flask and SQLite. Upload your bank stateme
 
 ## Getting Started
 
-**Prerequisites**: Python 3.12, a virtual environment tool, and an OpenAI API key.
+**Prerequisites**: Python 3.12, Node.js 22, a virtual environment tool, and an OpenAI API key.
 
 ```bash
 # Clone and set up
@@ -36,7 +36,7 @@ OPENAI_API_KEY=sk-...
 OPENAI_MODEL=gpt-4o-mini
 
 # Optional
-SECRET_KEY=change-me                 # Flask session key (set this outside local dev)
+SECRET_KEY=change-me                 # Session key (set this outside local dev)
 DEV_USER_NAME=Dev                    # Registered on startup if email and password are set
 DEV_USER_EMAIL=you@example.com
 DEV_USER_PASSWORD=...
@@ -45,7 +45,8 @@ DEV_USER_PASSWORD=...
 All settings are defined in `app/core/config.py`.
 
 ```bash
-# Run the app
+# Build the frontend, then run the app
+(cd frontend && npm install && npm run build)
 python -m app.main
 ```
 
@@ -93,7 +94,8 @@ UPI narrations (`UPI-<beneficiary>@...-<note>`) are automatically split into a b
 
 ```
 ├── app/
-│   ├── main.py               # Flask app (flask_app), routes, startup
+│   ├── main.py               # FastAPI app, startup
+│   ├── api/                  # JSON routes under /api
 │   ├── db/
 │   │   └── db.py             # SQLite helpers (no ORM)
 │   └── services/
@@ -101,8 +103,7 @@ UPI narrations (`UPI-<beneficiary>@...-<note>`) are automatically split into a b
 │       └── categoriser.py    # keyword + LLM categorization
 ├── config/
 │   └── categories.json       # category → [keywords] mapping
-├── templates/                # Jinja2 templates (extend base.html)
-├── static/                   # CSS and JS
+├── frontend/                 # React 19 + Vite + TypeScript
 ├── data/
 │   ├── app.db                # SQLite database
 │   └── uploads/              # Uploaded statement files
@@ -116,6 +117,16 @@ UPI narrations (`UPI-<beneficiary>@...-<note>`) are automatically split into a b
 ```bash
 source .venv/bin/activate
 pytest
+
+cd frontend && npm test
+```
+
+## Frontend Development
+
+Keep the app running on port 5003 and start Vite in a second terminal. Changes appear instantly at [http://localhost:5173](http://localhost:5173).
+
+```bash
+cd frontend && npm run dev
 ```
 
 ---
@@ -124,9 +135,10 @@ pytest
 
 | Layer | Technology |
 |-------|------------|
-| Web framework | Flask |
+| Web framework | FastAPI |
+| Frontend | React 19, Vite, TypeScript, Chart.js |
 | Database | SQLite (raw `sqlite3`) |
 | Excel parsing | openpyxl, xlrd |
 | LLM | OpenAI API |
 | Auth | Werkzeug password hashing |
-| Testing | pytest, pytest-flask |
+| Testing | pytest, Vitest |

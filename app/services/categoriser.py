@@ -9,6 +9,8 @@ logger = logging.getLogger("categoriser")
 
 CATEGORIES_PATH = settings.CATEGORIES_PATH
 
+MISC_CATEGORY = "Miscellaneous"
+
 MERCHANT_KEYWORDS = {
     "cafe", "store", "mart", "hotel", "services", "shop", "foods",
     "kitchen", "bakery", "restaurant", "paytm", "razorpay", "easebuzz",
@@ -31,6 +33,11 @@ def is_likely_person(beneficiary: str) -> bool:
 def _load_categories() -> dict[str, list[str]]:
     with open(CATEGORIES_PATH) as f:
         return json.load(f)
+
+
+def get_category_names() -> list[str]:
+    """Categories a user may pick manually: those in categories.json plus Miscellaneous."""
+    return list(_load_categories().keys()) + [MISC_CATEGORY]
 
 
 def _match_keyword(text: str, categories: dict) -> str | None:
@@ -134,7 +141,7 @@ def llm_categorise_transactions(txn_ids: list[int]) -> None:
             if canonical is None:
                 continue
 
-            update_transaction_category(row["id"], canonical)
+            update_transaction_category(row["id"], canonical, source="llm")
         except Exception as e:
             logger.error("LLM categorization failed for txn %s: %s", row["id"], e)
 
@@ -143,7 +150,8 @@ def recategorise_all_transactions() -> int:
     categories = _load_categories()
     conn = get_db()
     rows = conn.execute(
-        "SELECT id, txn_note, beneficiary FROM transactions WHERE withdraw_amount > 0"
+        "SELECT id, txn_note, beneficiary FROM transactions "
+        "WHERE withdraw_amount > 0 AND category_source IS NOT 'manual'"
     ).fetchall()
     conn.close()
 

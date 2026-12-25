@@ -1,14 +1,12 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from app.api import auth, pages, profile, transactions
-from app.api.deps import LoginRequired
-from app.core.config import settings, BASE_DIR
-from app.core.web import redirect
+from app.api import auth, dashboard, frontend, transactions
+from app.core.config import settings
 from app.db.db import init_db  # , seed_db
 from app.services.users import register
 
@@ -30,20 +28,18 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title=settings.PROJECT_NAME, lifespan=lifespan)
 app.add_middleware(SessionMiddleware, secret_key=settings.SECRET_KEY.get_secret_value())
-app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
-
-
-@app.exception_handler(LoginRequired)
-def login_required_handler(request: Request, exc: LoginRequired):
-    return redirect(request, "login")
-
 
 # Routes are plain `def` (not async): FastAPI runs them in a threadpool,
 # which suits the blocking sqlite3 / openpyxl / OpenAI calls.
-for module in (pages, auth, profile, transactions):
-    app.include_router(module.router)
+for module in (auth, dashboard, transactions):
+    app.include_router(module.router, prefix="/api")
+
+# The built React app. Its catch-all route must come last.
+if (frontend.DIST_DIR / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=frontend.DIST_DIR / "assets"), name="assets")
+app.include_router(frontend.router)
 
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("app.main:app", port=5003, reload=True)
+    uvicorn.run("app.main:app", port=5003, reload=True, reload_dirs=["app"])

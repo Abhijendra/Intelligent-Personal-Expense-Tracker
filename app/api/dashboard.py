@@ -1,0 +1,16 @@
+"""Everything the dashboard page shows."""
+from fastapi import APIRouter, Depends
+
+from app.api.deps import login_required
+from app.api.schemas import Dashboard
+from app.db.db import list_uploads
+from app.services.categoriser import get_category_names
+from app.services.profile import get_spending_report
+
+router = APIRouter()
+
+
+@router.get("/dashboard", response_model=Dashboard)
+def dashboard(_: int = Depends(login_required), start_date: str = "", end_date: str = ""):
+    report = get_spending_report(start_date.strip(), end_date.strip())
+    return {**report, "category_options": get_category_names(), "uploads": list_uploads()}
