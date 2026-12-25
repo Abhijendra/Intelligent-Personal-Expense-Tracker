@@ -59,14 +59,12 @@ def llm_categorise_transactions(txn_ids: list[int]) -> None:
     allowed = list(categories.keys())
     allowed_lower = {c.lower(): c for c in allowed}
 
-    conn = get_db()
-    placeholders = ",".join("?" * len(txn_ids))
-    rows = conn.execute(
-        f"SELECT id, txn_note, beneficiary, withdraw_amount FROM transactions "
-        f"WHERE id IN ({placeholders}) AND category IS NULL AND withdraw_amount > 0",
-        txn_ids,
-    ).fetchall()
-    conn.close()
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT id, txn_note, beneficiary, withdraw_amount FROM transactions "
+            "WHERE id = ANY(%s) AND category IS NULL AND withdraw_amount > 0 ORDER BY id",
+            (txn_ids,),
+        ).fetchall()
 
     if not rows:
         return
@@ -148,12 +146,12 @@ def llm_categorise_transactions(txn_ids: list[int]) -> None:
 
 def recategorise_all_transactions() -> int:
     categories = _load_categories()
-    conn = get_db()
-    rows = conn.execute(
-        "SELECT id, txn_note, beneficiary FROM transactions "
-        "WHERE withdraw_amount > 0 AND category_source IS NOT 'manual'"
-    ).fetchall()
-    conn.close()
+    with get_db() as conn:
+        # IS DISTINCT FROM also matches rows where category_source is NULL
+        rows = conn.execute(
+            "SELECT id, txn_note, beneficiary FROM transactions "
+            "WHERE withdraw_amount > 0 AND category_source IS DISTINCT FROM 'manual'"
+        ).fetchall()
 
     updated = 0
     for row in rows:
@@ -171,17 +169,15 @@ def categorise_transactions(txn_ids: list[int]) -> None:
     if not txn_ids:
         return
     categories = _load_categories()
-    conn = get_db()
-    placeholders = ",".join("?" * len(txn_ids))
-    rows = conn.execute(
-        f"SELECT id, txn_note, beneficiary, withdraw_amount "
-        f"FROM transactions WHERE id IN ({placeholders})",
-        txn_ids,
-    ).fetchall()
-    conn.close()
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT id, txn_note, beneficiary, withdraw_amount "
+            "FROM transactions WHERE id = ANY(%s)",
+            (txn_ids,),
+        ).fetchall()
 
     for row in rows:
-        if row["withdraw_amount"] == 0.0:
+        if row["withdraw_amount"] == 0:
             continue
         category = (
             _match_keyword(row["txn_note"], categories)

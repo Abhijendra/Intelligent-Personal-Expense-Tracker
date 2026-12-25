@@ -7,7 +7,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.api import auth, dashboard, frontend, transactions
 from app.core.config import settings
-from app.db.db import init_db  # , seed_db
+from app.db.db import close_pool, init_db  # , seed_db
 from app.services.users import register
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
@@ -24,13 +24,14 @@ async def lifespan(app: FastAPI):
             settings.DEV_USER_PASSWORD.get_secret_value(),
         )
     yield
+    close_pool()
 
 
 app = FastAPI(title=settings.PROJECT_NAME, lifespan=lifespan)
 app.add_middleware(SessionMiddleware, secret_key=settings.SECRET_KEY.get_secret_value())
 
 # Routes are plain `def` (not async): FastAPI runs them in a threadpool,
-# which suits the blocking sqlite3 / openpyxl / OpenAI calls.
+# which suits the blocking psycopg / openpyxl / OpenAI calls.
 for module in (auth, dashboard, transactions):
     app.include_router(module.router, prefix="/api")
 

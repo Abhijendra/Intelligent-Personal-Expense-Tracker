@@ -3,11 +3,8 @@ from app.db.db import get_db
 
 
 def get_user_profile(user_id: int) -> dict | None:
-    conn = get_db()
-    try:
-        user_row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-    finally:
-        conn.close()
+    with get_db() as conn:
+        user_row = conn.execute("SELECT * FROM users WHERE id = %s", (user_id,)).fetchone()
     if not user_row:
         return None
     return {
@@ -20,45 +17,54 @@ def get_user_profile(user_id: int) -> dict | None:
 
 def get_spending_report(start_date: str = "", end_date: str = "") -> dict:
     """Summary stats, transaction list and category breakdown for an optional date range."""
-    conn = get_db()
-
     clauses, date_params = [], []
     if start_date:
-        clauses.append("date >= ?")
+        clauses.append("date >= %s")
         date_params.append(start_date)
     if end_date:
-        clauses.append("date <= ?")
+        clauses.append("date <= %s")
         date_params.append(end_date)
     date_filter = ("WHERE " + " AND ".join(clauses)) if clauses else ""
-    cat_where = date_filter + (" AND " if date_filter else "WHERE ") + \
-                "category != '' AND category IS NOT NULL"
+    cat_where = "WHERE " + " AND ".join(clauses + ["category != ''", "category IS NOT NULL"])
+    misc_where = "WHERE " + " AND ".join(clauses + ["withdraw_amount > 0"])
 
-    row = conn.execute(
-        f"SELECT SUM(withdraw_amount) AS total, COUNT(*) AS cnt FROM transactions {date_filter}",
-        date_params,
-    ).fetchone()
-    total_spent       = row["total"] or 0.0
-    transaction_count = row["cnt"]   or 0
+    with get_db() as conn:
+        row = conn.execute(
+            f"SELECT SUM(withdraw_amount) AS total, COUNT(*) AS cnt FROM transactions {date_filter}",
+            date_params,
+        ).fetchone()
 
-    top_row = conn.execute(
-        f"SELECT category FROM transactions {cat_where} "
-        "GROUP BY category ORDER BY SUM(withdraw_amount) DESC LIMIT 1",
-        date_params,
-    ).fetchone()
-    top_category = top_row["category"] if top_row else "N/A"
+        top_row = conn.execute(
+            f"SELECT category FROM transactions {cat_where} "
+            "GROUP BY category ORDER BY SUM(withdraw_amount) DESC, category LIMIT 1",
+            date_params,
+        ).fetchone()
+
+        # id breaks ties: without it Postgres may reorder same-day rows after an update
+        txn_rows = conn.execute(
+            f"SELECT id, date, beneficiary, txn_note, category, category_source, withdraw_amount "
+            f"FROM transactions {date_filter} ORDER BY date DESC, id",
+            date_params,
+        ).fetchall()
+
+        cat_rows = conn.execute(
+            f"SELECT COALESCE(category, 'Miscellaneous') AS name, "
+            f"SUM(withdraw_amount) AS total "
+            f"FROM transactions {misc_where} GROUP BY name ORDER BY total DESC, name",
+            date_params,
+        ).fetchall()
+
+        monthly_rows = conn.execute(
+            f"SELECT substr(date, 1, 7) AS month, SUM(withdraw_amount) AS total "
+            f"FROM transactions {misc_where} GROUP BY month ORDER BY month",
+            date_params,
+        ).fetchall()
 
     stats = {
-        "total_spent":       f"₹{total_spent:,.2f}",
-        "transaction_count": transaction_count,
-        "top_category":      top_category,
+        "total_spent":       f"₹{row['total'] or 0:,.2f}",
+        "transaction_count": row["cnt"],
+        "top_category":      top_row["category"] if top_row else "N/A",
     }
-
-    txn_rows = conn.execute(
-        f"SELECT id, date, beneficiary, txn_note, category, category_source, withdraw_amount "
-        f"FROM transactions {date_filter} ORDER BY date DESC",
-        date_params,
-    ).fetchall()
-
 
     transactions = [
         {
@@ -74,43 +80,25 @@ def get_spending_report(start_date: str = "", end_date: str = "") -> dict:
         for r in txn_rows
     ]
 
-    misc_parts = list(clauses) + ["withdraw_amount > 0"]
-    misc_where = "WHERE " + " AND ".join(misc_parts)
+    # Miscellaneous always goes last
+    regular = [r for r in cat_rows if r["name"] != "Miscellaneous"]
+    misc    = [r for r in cat_rows if r["name"] == "Miscellaneous"]
+    ordered = regular + misc
 
-    cat_rows = conn.execute(
-        f"SELECT COALESCE(category, 'Miscellaneous') AS category, "
-        f"SUM(withdraw_amount) AS total "
-        f"FROM transactions {misc_where} "
-        "GROUP BY COALESCE(category, 'Miscellaneous')",
-        date_params,
-    ).fetchall()
-
-    misc_row = next((r for r in cat_rows if r["category"] == "Miscellaneous"), None)
-    regular  = sorted(
-        [r for r in cat_rows if r["category"] != "Miscellaneous"],
-        key=lambda r: r["total"], reverse=True,
-    )
-    ordered = regular + ([misc_row] if misc_row else [])
-
+    # Amounts arrive as Decimal; the API sends plain numbers
     overall = sum(r["total"] for r in ordered)
     categories = [
         {
-            "name":    r["category"],
+            "name":    r["name"],
             "amount":  f"₹{r['total']:,.2f}",
-            "value":   round(r["total"], 2),
+            "value":   float(r["total"]),
             "pct":     int(r["total"] / overall * 100) if overall else 0,
-            "is_misc": r["category"] == "Miscellaneous",
+            "is_misc": r["name"] == "Miscellaneous",
         }
         for r in ordered
     ]
 
-    monthly_rows = conn.execute(
-        f"SELECT substr(date, 1, 7) AS month, SUM(withdraw_amount) AS total "
-        f"FROM transactions {misc_where} GROUP BY month ORDER BY month",
-        date_params,
-    ).fetchall()
-    monthly = [{"month": r["month"], "value": round(r["total"], 2)} for r in monthly_rows]
+    monthly = [{"month": r["month"], "value": float(r["total"])} for r in monthly_rows]
 
-    conn.close()
     return {"stats": stats, "transactions": transactions, "categories": categories,
             "monthly": monthly}

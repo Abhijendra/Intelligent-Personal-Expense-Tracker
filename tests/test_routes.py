@@ -1,4 +1,4 @@
-"""Uploads, manual categories and the database upgrade, tested through the API."""
+"""Uploads, manual categories tested through the API."""
 import os
 from io import BytesIO
 from pathlib import Path
@@ -28,10 +28,8 @@ def seed_transactions():
 def count_transactions() -> int:
     from app.db.db import get_db
 
-    conn = get_db()
-    n = conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
-    conn.close()
-    return n
+    with get_db() as conn:
+        return conn.execute("SELECT COUNT(*) AS n FROM transactions").fetchone()["n"]
 
 
 def test_upload_corrupt_xlsx_shows_error(logged_in, no_llm):
@@ -69,10 +67,8 @@ def test_upload_valid_xlsx_imports_rows(logged_in, no_llm):
 def _uploads():
     from app.db.db import get_db
 
-    conn = get_db()
-    rows = [dict(r) for r in conn.execute("SELECT * FROM uploads ORDER BY id")]
-    conn.close()
-    return rows
+    with get_db() as conn:
+        return conn.execute("SELECT * FROM uploads ORDER BY id").fetchall()
 
 
 def test_upload_records_history_and_links_transactions(logged_in, no_llm):
@@ -87,10 +83,9 @@ def test_upload_records_history_and_links_transactions(logged_in, no_llm):
     assert Path(up["stored_path"]).exists()
 
     from app.db.db import get_db
-    conn = get_db()
-    linked = conn.execute("SELECT COUNT(*) FROM transactions WHERE upload_id = ?",
-                          (up["id"],)).fetchone()[0]
-    conn.close()
+    with get_db() as conn:
+        linked = conn.execute("SELECT COUNT(*) AS n FROM transactions WHERE upload_id = %s",
+                              (up["id"],)).fetchone()["n"]
     assert linked == 2
 
 
@@ -126,10 +121,9 @@ def test_upload_duplicate_rows_are_skipped(logged_in, no_llm):
 def _txn_row(txn_id):
     from app.db.db import get_db
 
-    conn = get_db()
-    row = conn.execute("SELECT category, category_source FROM transactions WHERE id = ?", (txn_id,)).fetchone()
-    conn.close()
-    return row
+    with get_db() as conn:
+        return conn.execute("SELECT category, category_source FROM transactions WHERE id = %s",
+                            (txn_id,)).fetchone()
 
 
 def _insert_one(withdraw=100.0, deposit=0.0, category="food", note="x"):
@@ -187,34 +181,3 @@ def test_refresh_preserves_manual_category(logged_in):
     logged_in.post(f"/api/transactions/{txn_id}/category", json={"category": "travel"})
     logged_in.post("/api/refresh-categories")
     assert _txn_row(txn_id)["category"] == "travel"
-
-
-def test_init_db_migrates_old_schema(tmp_path, monkeypatch):
-    """A DB created before upload history gains upload_id + uploads, keeping its rows."""
-    import sqlite3
-    import app.db.db as dbmod
-
-    old = tmp_path / "old.db"
-    conn = sqlite3.connect(old)
-    conn.execute("""
-        CREATE TABLE transactions (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL,
-            beneficiary TEXT NOT NULL, txn_note TEXT NOT NULL DEFAULT '',
-            withdraw_amount REAL NOT NULL, deposit_amount REAL NOT NULL,
-            category TEXT, category_source TEXT,
-            UNIQUE(date, beneficiary, txn_note, withdraw_amount, deposit_amount))
-    """)
-    conn.execute("INSERT INTO transactions (date, beneficiary, withdraw_amount, deposit_amount)"
-                 " VALUES ('2026-01-01', 'x', 10, 0)")
-    conn.commit()
-    conn.close()
-
-    monkeypatch.setattr(dbmod, "DB_PATH", old)
-    dbmod.init_db()
-
-    conn = sqlite3.connect(old)
-    cols = [r[1] for r in conn.execute("PRAGMA table_info(transactions)")]
-    assert "upload_id" in cols
-    assert conn.execute("SELECT upload_id FROM transactions").fetchone() == (None,)
-    assert conn.execute("SELECT COUNT(*) FROM uploads").fetchone() == (0,)
-    conn.close()

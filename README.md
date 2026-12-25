@@ -1,6 +1,6 @@
 # Spendly - An AI based personal expense tracker
 
-A personal expense tracker built with FastAPI, SQLite and React. Upload your bank statement and Spendly automatically categorizes your transactions — using keyword rules first, then an OpenAI LLM as a fallback.
+A personal expense tracker built with FastAPI, PostgreSQL and React. Upload your bank statement and Spendly automatically categorizes your transactions — using keyword rules first, then an OpenAI LLM as a fallback.
 
 ---
 
@@ -18,7 +18,7 @@ A personal expense tracker built with FastAPI, SQLite and React. Upload your ban
 
 ## Getting Started
 
-**Prerequisites**: Python 3.12, Node.js 22, a virtual environment tool, and an OpenAI API key.
+**Prerequisites**: Python 3.12, Node.js 22, PostgreSQL, a virtual environment tool, and an OpenAI API key.
 
 ```bash
 # Clone and set up
@@ -32,6 +32,7 @@ pip install -r requirements.txt
 Create a `.env` file in the project root:
 
 ```env
+DATABASE_URL=postgresql://spendly_user:<password>@localhost:5433/spendly-db
 OPENAI_API_KEY=sk-...
 OPENAI_MODEL=gpt-4o-mini
 
@@ -42,7 +43,13 @@ DEV_USER_EMAIL=you@example.com
 DEV_USER_PASSWORD=...
 ```
 
-All settings are defined in `app/core/config.py`.
+All settings are defined in `app/core/config.py`. The database must already exist; the app creates its tables on startup.
+
+Upgrading from the SQLite version? Copy your old data (`data/app.db`) once, before uploading anything new:
+
+```bash
+python -m scripts.migrate_sqlite_to_postgres
+```
 
 ```bash
 # Build the frontend, then run the app
@@ -97,15 +104,15 @@ UPI narrations (`UPI-<beneficiary>@...-<note>`) are automatically split into a b
 │   ├── main.py               # FastAPI app, startup
 │   ├── api/                  # JSON routes under /api
 │   ├── db/
-│   │   └── db.py             # SQLite helpers (no ORM)
+│   │   └── db.py             # PostgreSQL helpers (no ORM)
 │   └── services/
 │       ├── excel_parser.py   # .xlsx and .xls parsing
 │       └── categoriser.py    # keyword + LLM categorization
 ├── config/
 │   └── categories.json       # category → [keywords] mapping
 ├── frontend/                 # React 19 + Vite + TypeScript
+├── scripts/                  # one-off SQLite → PostgreSQL copy
 ├── data/
-│   ├── app.db                # SQLite database
 │   └── uploads/              # Uploaded statement files
 └── tests/
 ```
@@ -120,6 +127,8 @@ pytest
 
 cd frontend && npm test
 ```
+
+The backend tests need PostgreSQL. They run in a temporary schema of the `DATABASE_URL` database (or `TEST_DATABASE_URL` if set) and never touch your real tables.
 
 ## Frontend Development
 
@@ -137,7 +146,7 @@ cd frontend && npm run dev
 |-------|------------|
 | Web framework | FastAPI |
 | Frontend | React 19, Vite, TypeScript, Chart.js |
-| Database | SQLite (raw `sqlite3`) |
+| Database | PostgreSQL (raw SQL with `psycopg` 3) |
 | Excel parsing | openpyxl, xlrd |
 | LLM | OpenAI API |
 | Auth | Werkzeug password hashing |

@@ -8,5 +8,6 @@ httpx
 openpyxl
 xlrd>=2.0
 openai
+psycopg[binary,pool]>=3.2
 python-dotenv
 pydantic-settings

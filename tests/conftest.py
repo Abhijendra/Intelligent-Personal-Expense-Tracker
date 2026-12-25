@@ -1,13 +1,24 @@
 """Shared test setup.
 
-The env vars below MUST be set before anything imports `app.*`: settings are read
-at import time, and `app.main` runs init_db() on import. Pointing DB_PATH and
-UPLOAD_DIR at a temp dir keeps tests away from the real data/app.db.
+Settings are read when `app.*` is first imported, so the env vars below MUST be
+set before that. Tests run in a temporary PostgreSQL schema (a private set of
+tables) that is dropped afterwards. The connection can see only that schema, so
+tests never touch the real tables. Set TEST_DATABASE_URL to use another database.
 """
 import os
 import tempfile
+import uuid
 from io import BytesIO
 from pathlib import Path
+
+import openpyxl
+import psycopg
+import pytest
+from dotenv import load_dotenv
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
+
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 _TEST_DIR = Path(tempfile.mkdtemp(prefix="spendly-tests-"))
 (_TEST_DIR / "uploads").mkdir()
@@ -16,38 +27,44 @@ TEST_USER_NAME = "Test User"
 TEST_USER_EMAIL = "test@example.com"
 TEST_USER_PASSWORD = "test-password-123"
 
-os.environ["DB_PATH"] = str(_TEST_DIR / "app.db")
+_BASE_URL = os.environ.get("TEST_DATABASE_URL") or os.environ["DATABASE_URL"]
+_SCHEMA = f"spendly_test_{uuid.uuid4().hex}"
+os.environ["DATABASE_URL"] = make_conninfo(_BASE_URL, options=f"-c search_path={_SCHEMA}")
 os.environ["UPLOAD_DIR"] = str(_TEST_DIR / "uploads")
 os.environ["DEV_USER_NAME"] = TEST_USER_NAME
 os.environ["DEV_USER_EMAIL"] = TEST_USER_EMAIL
 os.environ["DEV_USER_PASSWORD"] = TEST_USER_PASSWORD
 
-import openpyxl
 
-import sqlite3
-import pytest
+@pytest.fixture(scope="session", autouse=True)
+def test_schema():
+    """Create the temporary schema, and drop it when the tests finish."""
+    schema = sql.Identifier(_SCHEMA)
+    with psycopg.connect(_BASE_URL) as conn:
+        conn.execute(sql.SQL("CREATE SCHEMA {}").format(schema))
+    yield
+    from app.db.db import close_pool
+
+    close_pool()
+    with psycopg.connect(_BASE_URL) as conn:
+        conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(schema))
+
+
+def _empty_tables():
+    from app.db.db import get_db
+
+    with get_db() as conn:
+        conn.execute("DELETE FROM transactions")
+        conn.execute("DELETE FROM uploads")
 
 
 @pytest.fixture
-def db_conn():
-    conn = sqlite3.connect(":memory:")
-    conn.row_factory = sqlite3.Row
-    conn.execute("""
-        CREATE TABLE transactions (
-            id              INTEGER PRIMARY KEY AUTOINCREMENT,
-            date            TEXT    NOT NULL,
-            beneficiary     TEXT    NOT NULL,
-            txn_note        TEXT    NOT NULL DEFAULT '',
-            withdraw_amount REAL    NOT NULL,
-            deposit_amount  REAL    NOT NULL,
-            category        TEXT,
-            category_source TEXT,
-            upload_id       INTEGER
-        )
-    """)
-    conn.commit()
-    yield conn
-    conn.close()
+def db():
+    """Empty tables, for tests that don't go through the API."""
+    from app.db.db import init_db
+
+    init_db()
+    _empty_tables()
 
 
 # Route-test helpers
@@ -56,15 +73,10 @@ def client():
     """Fresh test client with an empty transactions table."""
     from fastapi.testclient import TestClient
     from app.main import app
-    from app.db.db import get_db
 
     # Entering the context runs the lifespan (init_db + dev user registration)
     with TestClient(app) as c:
-        conn = get_db()
-        conn.execute("DELETE FROM transactions")
-        conn.execute("DELETE FROM uploads")
-        conn.commit()
-        conn.close()
+        _empty_tables()
         yield c
 
 

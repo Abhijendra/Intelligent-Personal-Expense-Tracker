@@ -23,7 +23,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 COPY --from=frontend /frontend/dist frontend/dist
 
-# SQLite DB and uploads live here; mount a volume to persist them
+# Uploaded statements live here; mount a volume to persist them.
+# The database is external: pass DATABASE_URL when running the container.
 RUN mkdir -p data/uploads
 VOLUME /app/data
 
