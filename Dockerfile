@@ -1,3 +1,15 @@
+# Stage 1: build the React frontend
+FROM node:22-slim AS frontend
+
+WORKDIR /frontend
+
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+
+COPY frontend/ .
+RUN npm run build
+
+# Stage 2: the Python app, which also serves the built frontend
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -9,6 +21,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
+COPY --from=frontend /frontend/dist frontend/dist
 
 # SQLite DB and uploads live here; mount a volume to persist them
 RUN mkdir -p data/uploads

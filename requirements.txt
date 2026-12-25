@@ -2,7 +2,6 @@ fastapi
 uvicorn[standard]
 python-multipart
 itsdangerous
-jinja2
 werkzeug==3.1.6
 pytest==8.3.5
 httpx
