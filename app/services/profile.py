@@ -42,7 +42,7 @@ def get_spending_report(start_date: str = "", end_date: str = "") -> dict:
 
         # id breaks ties: without it Postgres may reorder same-day rows after an update
         txn_rows = conn.execute(
-            f"SELECT id, date, beneficiary, txn_note, category, category_source, withdraw_amount "
+            f"SELECT id, date, beneficiary, txn_note, category, category_source, withdraw_amount, deposit_amount "
             f"FROM transactions {date_filter} ORDER BY date DESC, id",
             date_params,
         ).fetchall()
@@ -76,6 +76,8 @@ def get_spending_report(start_date: str = "", end_date: str = "") -> dict:
             "is_editable":   r["withdraw_amount"] > 0,
             "is_manual":     r["category_source"] == "manual",
             "amount":        f"₹{r['withdraw_amount']:,.2f}",
+            "withdrawn":     float(r["withdraw_amount"]),
+            "deposited":     float(r["deposit_amount"]),
         }
         for r in txn_rows
     ]

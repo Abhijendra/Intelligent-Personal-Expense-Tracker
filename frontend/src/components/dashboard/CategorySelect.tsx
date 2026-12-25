@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { errorMessage, setTransactionCategory } from '../../api/client'
 import type { CategoryResult, Transaction } from '../../api/types'
 import { useToast } from '../../context/toast'
+import { categoryLabel } from '../../lib/format'
+import { needsCategory } from '../../lib/insights'
 
 const AUTO = '__auto__' // same value as AUTO in app/api/transactions.py
 
@@ -29,22 +31,22 @@ export default function CategorySelect({ transaction, options, onSaved }: Props)
 
   return (
     <select
-      className={`category-select${is_manual ? ' is-manual' : ''}`}
-      title={is_manual ? 'Set manually' : 'Set automatically'}
+      className={`category-select${is_manual ? ' is-manual' : ''}${needsCategory(transaction) ? ' is-missing' : ''}`}
+      title={is_manual ? 'Chosen by you' : 'Chosen automatically'}
       aria-label={`Category for ${beneficiary}`}
       value={pending ?? category}
       disabled={pending !== null}
       onChange={(e) => handleChange(e.target.value)}
     >
-      <option value={AUTO}>Auto (reset)</option>
+      <option value={AUTO}>Choose automatically</option>
       {!options.includes(category) && (
         <option value={category} disabled>
-          {category}
+          {categoryLabel(category)}
         </option>
       )}
       {options.map((name) => (
         <option key={name} value={name}>
-          {name}
+          {categoryLabel(name)}
         </option>
       ))}
     </select>

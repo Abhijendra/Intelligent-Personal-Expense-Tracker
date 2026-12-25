@@ -1,0 +1,75 @@
+import { FileUp, LayoutDashboard, ReceiptText } from 'lucide-react'
+import { useEffect } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router'
+import type { Shell } from '../context/shell'
+import { useDashboard } from '../hooks/useDashboard'
+import { linkTo, usePeriod } from '../hooks/usePeriod'
+import AccountMenu from './AccountMenu'
+import Brand from './Brand'
+
+const PAGES = [
+  { path: '/overview', label: 'Overview', Icon: LayoutDashboard },
+  { path: '/transactions', label: 'Transactions', Icon: ReceiptText },
+  { path: '/statements', label: 'Statements', Icon: FileUp },
+]
+
+function Skeleton() {
+  return (
+    <div className="page" role="status" aria-label="Loading">
+      <div className="skeleton skeleton--title" />
+      <div className="skeleton skeleton--hero" />
+      <div className="tiles">
+        <div className="skeleton skeleton--tile" />
+        <div className="skeleton skeleton--tile" />
+        <div className="skeleton skeleton--tile" />
+      </div>
+    </div>
+  )
+}
+
+/** The frame around every signed-in page: sidebar on wide screens, tab bar on phones. */
+export default function AppShell() {
+  const { pathname } = useLocation()
+  const { range } = usePeriod()
+  const { data, failed, reload, applyCategory } = useDashboard()
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [pathname])
+
+  return (
+    <div className="shell">
+      <a className="skip-link" href="#content">
+        Skip to content
+      </a>
+      <header className="sidebar">
+        <Brand to="/overview" />
+        <nav className="nav" aria-label="Main">
+          {PAGES.map(({ path, label, Icon }) => (
+            <NavLink key={path} to={linkTo(path, range)} className="nav-item">
+              <Icon size={18} aria-hidden />
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+        <AccountMenu />
+      </header>
+
+      <main id="content" className="content" tabIndex={-1}>
+        {data ? (
+          <Outlet context={{ data, reload, applyCategory } satisfies Shell} />
+        ) : failed ? (
+          <div className="page empty">
+            <h1>We couldn’t load your data</h1>
+            <p>Check your connection, then try again.</p>
+            <button type="button" className="btn btn--primary" onClick={reload}>
+              Try again
+            </button>
+          </div>
+        ) : (
+          <Skeleton />
+        )}
+      </main>
+    </div>
+  )
+}

@@ -52,10 +52,7 @@ export const login = (email: string, password: string) => post<User>('/login', {
 
 export const logout = () => post<void>('/logout')
 
-export function getDashboard(startDate: string, endDate: string, signal: AbortSignal) {
-  const params = new URLSearchParams({ start_date: startDate, end_date: endDate })
-  return request<Dashboard>(`/dashboard?${params}`, { signal })
-}
+export const getDashboard = (signal: AbortSignal) => request<Dashboard>('/dashboard', { signal })
 
 export const refreshCategories = () => post<{ status: string; updated: number }>('/refresh-categories')
 

@@ -1,0 +1,158 @@
+import { ArrowDownRight, ArrowRight, ArrowUpRight, CircleHelp } from 'lucide-react'
+import { Link, useNavigate } from 'react-router'
+import { useShell } from '../context/shell'
+import CategoryList from '../components/dashboard/CategoryList'
+import PeriodPicker from '../components/dashboard/PeriodPicker'
+import SpendChart from '../components/dashboard/SpendChart'
+import StatementUpload from '../components/dashboard/StatementUpload'
+import TransactionRow from '../components/dashboard/TransactionRow'
+import { linkTo, usePeriod } from '../hooks/usePeriod'
+import { formatDate, previousRange, rangeLabel } from '../lib/dates'
+import { formatMoney, payeeName, plural } from '../lib/format'
+import { byCategory, byPayee, covers, dailyAverage, needsCategory, receivedIn, spentIn, timeline, UNCATEGORISED, within } from '../lib/insights'
+
+function Change({ spent, before, period }: { spent: number; before: number; period: string }) {
+  const change = Math.round(((spent - before) / before) * 100)
+  if (change === 0) return <p className="change">About the same as {period}</p>
+  const more = change > 0
+  const Arrow = more ? ArrowUpRight : ArrowDownRight
+  return (
+    <p className="change">
+      <span className={`change-badge ${more ? 'is-up' : 'is-down'}`}>
+        <Arrow size={14} aria-hidden />
+        {Math.abs(change)}% {more ? 'more' : 'less'}
+      </span>
+      than {period} ({formatMoney(before)})
+    </p>
+  )
+}
+
+export default function Overview() {
+  const { data, reload } = useShell()
+  const { range, setRange } = usePeriod()
+  const navigate = useNavigate()
+
+  if (data.transactions.length === 0) {
+    return (
+      <div className="page page--narrow">
+        <title>Overview — Spendly</title>
+        <header className="page-header">
+          <div>
+            <h1>Welcome to Spendly</h1>
+            <p>Import a bank statement to see where your money goes.</p>
+          </div>
+        </header>
+        <StatementUpload onUploaded={reload} />
+      </div>
+    )
+  }
+
+  const transactions = within(data.transactions, range)
+  const spent = spentIn(transactions)
+  const categories = byCategory(transactions)
+  const payees = byPayee(transactions)
+  const { unit, buckets } = timeline(transactions, range)
+  // Keeps the two lists at the bottom about the same height
+  const recent = transactions.slice(0, Math.min(Math.max(categories.length, 6), 10))
+  const toReview = transactions.filter(needsCategory)
+
+  const before = previousRange(range)
+  const previous = before && covers(data.transactions, before) ? before : null
+  const spentBefore = previous ? spentIn(within(data.transactions, previous)) : 0
+
+  return (
+    <div className="page">
+      <title>Overview — Spendly</title>
+      <header className="page-header">
+        <h1>Overview</h1>
+        <PeriodPicker />
+      </header>
+
+      {transactions.length === 0 ? (
+        <div className="card empty">
+          <h2>Nothing in {rangeLabel(range)}</h2>
+          <p>Your latest transaction is from {formatDate(data.transactions[0].date)}.</p>
+          <button type="button" className="btn" onClick={() => setRange({ start: '', end: '' })}>
+            Show all time
+          </button>
+        </div>
+      ) : (
+        <>
+          <section className="card hero-card">
+            <div className="hero-figures">
+              <h2 className="hero-label">Total spent</h2>
+              <p className="hero-total">{formatMoney(spent)}</p>
+              {previous && spentBefore > 0 && (
+                <Change spent={spent} before={spentBefore} period={rangeLabel(previous)} />
+              )}
+            </div>
+            <SpendChart
+              unit={unit}
+              buckets={buckets}
+              onSelect={(b) => (unit === 'month' ? setRange(b.range) : navigate(linkTo('/transactions', b.range)))}
+            />
+          </section>
+
+          <dl className="tiles">
+            <div className="card tile">
+              <dt>Money in</dt>
+              <dd>{formatMoney(receivedIn(transactions))}</dd>
+            </div>
+            <div className="card tile">
+              <dt>Average per day</dt>
+              <dd>{formatMoney(dailyAverage(transactions, range))}</dd>
+            </div>
+            <div className="card tile">
+              <dt>Paid the most to</dt>
+              <dd title={payees[0]?.name}>{payees[0] ? payeeName(payees[0].name) : '—'}</dd>
+              {payees[0] && (
+                <dd className="tile-note">
+                  {formatMoney(payees[0].total)} in {plural(payees[0].count, 'payment')}
+                </dd>
+              )}
+            </div>
+          </dl>
+
+          {toReview.length > 0 && (
+            <Link className="notice" to={linkTo('/transactions', range, { category: UNCATEGORISED })}>
+              <CircleHelp size={20} aria-hidden />
+              <span>
+                <strong>{plural(toReview.length, 'payment')} without a category</strong> worth{' '}
+                {formatMoney(spentIn(toReview))}
+              </span>
+              <span className="notice-action">
+                Review <ArrowRight size={16} aria-hidden />
+              </span>
+            </Link>
+          )}
+
+          <div className="columns">
+            <section className="card">
+              <header className="card-header">
+                <h2>Where it went</h2>
+              </header>
+              {categories.length > 0 ? (
+                <CategoryList categories={categories} range={range} />
+              ) : (
+                <p className="card-empty">No spending in this period.</p>
+              )}
+            </section>
+            <section className="card">
+              <header className="card-header">
+                <h2>Latest transactions</h2>
+                <Link to={linkTo('/transactions', range)} className="text-link">
+                  View all
+                </Link>
+              </header>
+              <ul className="txns">
+                {recent.map((t) => (
+                  <TransactionRow key={t.id} transaction={t} detail={formatDate(t.date)} />
+                ))}
+              </ul>
+            </section>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}

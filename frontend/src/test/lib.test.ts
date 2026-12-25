@@ -1,0 +1,81 @@
+import { expect, test } from 'vitest'
+import type { Transaction } from '../api/types'
+import { monthRange, previousRange, rangeLabel } from '../lib/dates'
+import { categoryLabel, formatMoneyShort, payeeName } from '../lib/format'
+import { byCategory, covers, dailyAverage, niceMax, timeline } from '../lib/insights'
+
+let nextId = 1
+const spend = (date: string, withdrawn: number, category = 'food'): Transaction => ({
+  id: nextId++, date, beneficiary: 'Shop', txn_note: '', category, is_editable: true, is_manual: false, amount: '', withdrawn, deposited: 0,
+})
+
+test('months have the right last day, also across a year', () => {
+  expect(monthRange('2028-02-10')).toEqual({ start: '2028-02-01', end: '2028-02-29' })
+  expect(monthRange('2026-01-31', -1)).toEqual({ start: '2025-12-01', end: '2025-12-31' })
+})
+
+test('a finished month is compared with the whole month before', () => {
+  expect(previousRange(monthRange('2026-03-01'), '2026-06-15')).toEqual({ start: '2026-02-01', end: '2026-02-28' })
+})
+
+test('a month in progress is compared with the same days of the last one', () => {
+  expect(previousRange(monthRange('2026-12-01'), '2026-12-25')).toEqual({ start: '2026-11-01', end: '2026-11-25' })
+  // February has no 30th
+  expect(previousRange(monthRange('2026-03-01'), '2026-03-30')).toEqual({ start: '2026-02-01', end: '2026-02-28' })
+})
+
+test('other periods are compared with the same number of days before', () => {
+  expect(previousRange({ start: '2026-04-11', end: '2026-04-20' }, '2026-06-01')).toEqual({ start: '2026-04-01', end: '2026-04-10' })
+  expect(previousRange({ start: '', end: '2026-04-20' })).toBeNull()
+})
+
+test('periods have readable names', () => {
+  expect(rangeLabel({ start: '', end: '' })).toBe('All time')
+  expect(rangeLabel(monthRange('2026-04-05'))).toBe('April 2026')
+  expect(rangeLabel({ start: '2025-11-01', end: '2025-11-25' })).toBe('1–25 Nov 2025')
+})
+
+test('long periods are charted by month, with quiet months as zero', () => {
+  const { unit, buckets } = timeline([spend('2026-01-15', 10), spend('2026-03-20', 30)], { start: '', end: '' })
+  expect(unit).toBe('month')
+  expect(buckets.map((b) => b.value)).toEqual([10, 0, 30])
+})
+
+test('a single month is charted by day', () => {
+  const { unit, buckets } = timeline([spend('2026-04-02', 10), spend('2026-04-02', 5)], monthRange('2026-04-01'))
+  expect(unit).toBe('day')
+  expect(buckets).toHaveLength(30)
+  expect(buckets[1].value).toBe(15)
+})
+
+test('dates the parser could not read do not break the chart', () => {
+  expect(timeline([spend('unknown', 10)], { start: '', end: '' }).buckets).toEqual([])
+})
+
+test('the daily average ignores days that have not happened yet', () => {
+  expect(dailyAverage([spend('2026-12-02', 100)], monthRange('2026-12-01'), '2026-12-10')).toBe(10)
+})
+
+test('a period is only comparable if the history covers all of it', () => {
+  const history = [spend('2026-02-01', 10), spend('2026-01-20', 10)]
+  expect(covers(history, monthRange('2026-02-01'))).toBe(true)
+  expect(covers(history, monthRange('2026-01-01'))).toBe(false)
+})
+
+test('categories are ranked, with the unsorted ones last', () => {
+  const groups = byCategory([
+    spend('2026-04-01', 500, 'Uncategorised'), spend('2026-04-01', 400, 'Miscellaneous'),
+    spend('2026-04-01', 10, 'food'), spend('2026-04-01', 90, 'travel'),
+  ])
+  expect(groups.map((g) => g.name)).toEqual(['travel', 'food', 'Miscellaneous', 'Uncategorised'])
+  expect(groups[0].share).toBeCloseTo(0.09)
+})
+
+test('values are written for people', () => {
+  expect(formatMoneyShort(150000)).toBe('₹1.5L')
+  expect(categoryLabel('family_kids')).toBe('Family & kids')
+  expect(payeeName('ZOMATO LIMITED')).toBe('Zomato Limited')
+  expect(payeeName('AMIT KUMAR')).toBe('Amit Kumar')
+  expect(payeeName('HDFC BANK')).toBe('HDFC Bank')
+  expect(niceMax(4210)).toBe(5000)
+})

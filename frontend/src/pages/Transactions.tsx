@@ -1,0 +1,201 @@
+import { RefreshCw, Search } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
+import { errorMessage, refreshCategories } from '../api/client'
+import type { Transaction } from '../api/types'
+import { useShell } from '../context/shell'
+import CategorySelect from '../components/dashboard/CategorySelect'
+import PeriodPicker from '../components/dashboard/PeriodPicker'
+import TransactionRow from '../components/dashboard/TransactionRow'
+import { useToast } from '../context/toast'
+import { usePeriod, withRange } from '../hooks/usePeriod'
+import { formatDay } from '../lib/dates'
+import { categoryLabel, formatMoney, plural } from '../lib/format'
+import { receivedIn, spentIn, UNCATEGORISED, within } from '../lib/insights'
+
+const PAGE_SIZE = 100
+const TYPES = [
+  { value: '', label: 'All' },
+  { value: 'spent', label: 'Spent' },
+  { value: 'received', label: 'Received' },
+]
+
+function groupByDay(transactions: Transaction[]): [string, Transaction[]][] {
+  const days = new Map<string, Transaction[]>()
+  for (const t of transactions) days.set(t.date, [...(days.get(t.date) ?? []), t])
+  return [...days]
+}
+
+export default function Transactions() {
+  const { data, reload, applyCategory } = useShell()
+  const { range } = usePeriod()
+  const [params, setParams] = useSearchParams()
+  const showToast = useToast()
+  const [refreshing, setRefreshing] = useState(false)
+  const searchRef = useRef<HTMLInputElement>(null)
+
+  // Not in the URL: updating it on every key press is slow enough to lose letters
+  const [query, setQuery] = useState('')
+  const category = params.get('category') ?? ''
+  const type = params.get('type') ?? ''
+
+  // "Show more" applies to one set of filters; changing any of them starts again
+  const filterKey = `${params}|${query}`
+  const [more, setMore] = useState({ filterKey, count: PAGE_SIZE })
+  const visible = more.filterKey === filterKey ? more.count : PAGE_SIZE
+
+  useEffect(() => {
+    function handleKey(e: KeyboardEvent) {
+      const typing = (e.target as HTMLElement).closest('input, select, textarea')
+      if (e.key !== '/' || typing || e.ctrlKey || e.metaKey) return
+      e.preventDefault()
+      searchRef.current?.focus()
+    }
+    document.addEventListener('keydown', handleKey)
+    return () => document.removeEventListener('keydown', handleKey)
+  }, [])
+
+  function setFilter(name: string, value: string) {
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+        if (value) next.set(name, value)
+        else next.delete(name)
+        return next
+      },
+      { replace: true },
+    )
+  }
+
+  function clearFilters() {
+    setQuery('')
+    setParams(withRange(new URLSearchParams(), range))
+  }
+
+  async function handleRefresh() {
+    setRefreshing(true)
+    try {
+      await refreshCategories()
+      showToast('Categories are up to date.', 'success')
+      reload()
+    } catch (error) {
+      showToast(errorMessage(error), 'error')
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const matches = within(data.transactions, range).filter((t) => {
+    const text = `${t.beneficiary} ${t.txn_note} ${categoryLabel(t.category)} ${t.withdrawn || t.deposited}`.toLowerCase()
+    return (
+      words.every((word) => text.includes(word)) &&
+      // Money received has no category, so it never matches this filter
+      (!category || (t.category === category && t.is_editable)) &&
+      (!type || (type === 'spent') === t.withdrawn > 0)
+    )
+  })
+  const received = receivedIn(matches)
+  const filtered = Boolean(query || category || type)
+
+  return (
+    <div className="page">
+      <title>Transactions — Spendly</title>
+      <header className="page-header">
+        <h1>Transactions</h1>
+        <PeriodPicker />
+      </header>
+
+      <div className="toolbar">
+        <div className="search">
+          <Search size={18} aria-hidden />
+          <input
+            ref={searchRef}
+            className="input"
+            type="search"
+            placeholder="Search name, note or amount"
+            aria-label="Search transactions"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <kbd aria-hidden>/</kbd>
+        </div>
+        <select
+          className="input select"
+          aria-label="Filter by category"
+          value={category}
+          onChange={(e) => setFilter('category', e.target.value)}
+        >
+          <option value="">All categories</option>
+          {[...data.category_options, UNCATEGORISED].map((name) => (
+            <option key={name} value={name}>
+              {categoryLabel(name)}
+            </option>
+          ))}
+        </select>
+        <div className="segmented" role="group" aria-label="Type">
+          {TYPES.map((t) => (
+            <button key={t.label} type="button" aria-pressed={type === t.value} onClick={() => setFilter('type', t.value)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="summary">
+        <p aria-live="polite">
+          <strong>{plural(matches.length, 'transaction')}</strong> · {formatMoney(spentIn(matches))} spent
+          {received > 0 && ` · ${formatMoney(received)} received`}
+        </p>
+        <button
+          type="button"
+          className="btn btn--quiet"
+          title="Sort all transactions into categories again. Your own choices are kept."
+          disabled={refreshing}
+          onClick={handleRefresh}
+        >
+          <RefreshCw size={16} className={refreshing ? 'spin' : undefined} aria-hidden />
+          {refreshing ? 'Updating categories…' : 'Update categories'}
+        </button>
+      </div>
+
+      {matches.length === 0 ? (
+        <div className="card empty">
+          <h2>No transactions found</h2>
+          <p>{filtered ? 'Try a different search or remove a filter.' : 'There is nothing in this period.'}</p>
+          {filtered && (
+            <button type="button" className="btn" onClick={clearFilters}>
+              Clear filters
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="card days">
+          {groupByDay(matches.slice(0, visible)).map(([date, transactions]) => (
+            <section key={date}>
+              <h2 className="day">{formatDay(date)}</h2>
+              <ul className="txns">
+                {transactions.map((t) => (
+                  <TransactionRow key={t.id} transaction={t} detail={t.txn_note}>
+                    {t.is_editable && (
+                      <CategorySelect transaction={t} options={data.category_options} onSaved={applyCategory} />
+                    )}
+                  </TransactionRow>
+                ))}
+              </ul>
+            </section>
+          ))}
+          {matches.length > visible && (
+            <button
+              type="button"
+              className="btn show-more"
+              onClick={() => setMore({ filterKey, count: visible + PAGE_SIZE })}
+            >
+              Show more ({(matches.length - visible).toLocaleString('en-IN')} left)
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

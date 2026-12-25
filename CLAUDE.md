@@ -90,12 +90,13 @@ frontend/                     # React 19 + Vite + TypeScript
   vite.config.ts              # dev server forwards /api to port 5003 (override with API_URL)
   src/
     App.tsx                   # page routes
+    lib/                      # plain functions: dates.ts (periods), format.ts (₹, names), insights.ts (all dashboard figures)
     api/client.ts, types.ts   # every backend call; response types
-    context/                  # signed-in user (useAuth), toasts (useToast)
-    hooks/useDashboard.ts     # loads and reloads dashboard data
-    components/               # Layout, ProtectedRoute, VideoModal, dashboard/*
-    pages/                    # Landing, Login, Profile, NotFound
-    styles/                   # style.css (shared); landing.css and dashboard.css are scoped to a wrapper class
+    context/                  # signed-in user (useAuth), toasts (useToast), loaded data (useShell)
+    hooks/                    # useDashboard (loads data once), usePeriod (period in the URL), useTheme, useDismiss
+    components/               # AppShell (sidebar / phone tab bar), AccountMenu, Brand, ProtectedRoute, dashboard/*
+    pages/                    # Landing, Login, Overview, Transactions, Statements, NotFound
+    styles/                   # style.css (design tokens, shared parts), dashboard.css (signed-in pages), landing.css
     test/                     # Vitest + Testing Library
 scripts/
   migrate_sqlite_to_postgres.py  # one-off copy of the old data/app.db
@@ -169,15 +170,15 @@ Duplicate detection: `UNIQUE(date, beneficiary, txn_note, withdraw_amount, depos
 | POST   | `/api/transactions/{id}/category` | Yes  | Set a category manually, or `__auto__` to reset |
 | GET    | anything else                     | No   | The React app (unknown `/api/*` gives 404)   |
 
-Protected API routes return 401 when signed out. React pages: `/`, `/login`, `/profile` (signed-in only).
+Protected API routes return 401 when signed out. React pages: `/`, `/login`, and signed-in only: `/overview`, `/transactions`, `/statements` (`/profile` redirects to `/overview`).
 
-### Profile Page Features
+### Signed-in Pages
 
-- Summary stats: total spent, transaction count, top category
-- Date range filter (`start_date`, `end_date` query params)
-- Full transaction list (all matching transactions, newest first)
-- Category breakdown with spend percentages; `Miscellaneous` always shown last
-- "Uploaded Statements" table (filename, date, imported / duplicates skipped), newest first; unreadable uploads are not recorded
+- `/api/dashboard` is called once without dates; `lib/insights.ts` works out every figure in the browser, so changing the period is instant. The API still accepts `start_date` / `end_date`
+- The period (`start_date`, `end_date`) lives in the URL and is kept when moving between pages
+- **Overview**: total spent vs the previous period, bar chart (by day up to 45 days, else by month; clicking a bar drills down), money in, daily average, top payee, ranked categories (`Miscellaneous` and `Uncategorised` always last), latest transactions
+- **Transactions**: search, plus category and type filters (kept in the URL), grouped by day, category editing, "Update categories"
+- **Statements**: drag-and-drop upload and import history, newest first; unreadable uploads are not recorded
 
 ---
 
@@ -215,6 +216,7 @@ Both parsers:
 - Use `pathlib` for all file system and path operations (not `os`)
 - No ORM — use raw SQL with `psycopg` throughout: `with get_db() as conn:` (commits on success) and `%s` placeholders
 - Routes are plain `def` (threadpool), not `async def`, because psycopg/openpyxl/OpenAI calls block
+- Colours come from the tokens in `style.css`, written as `light-dark(light, dark)`; don't hardcode colours in components
 - Frontend: small function components, no state library; all backend calls go through `api/client.ts`
 - Change `app/api/schemas.py` and `frontend/src/api/types.ts` together
 
@@ -232,7 +234,7 @@ See `requirements.txt`:
 - `pydantic-settings`, `python-dotenv` — settings and `.env` loading (`app/core/config.py`)
 - `pytest`, `httpx` — testing (API tests use FastAPI's `TestClient`)
 
-Frontend: see `frontend/package.json` — `react-router`, `chart.js` + `react-chartjs-2`, `vitest` + Testing Library
+Frontend: see `frontend/package.json` — `react-router`, `lucide-react` (icons), `@fontsource-variable/geist` (self-hosted font), `vitest` + Testing Library
 
 ---
 

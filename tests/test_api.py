@@ -70,6 +70,8 @@ def test_only_withdrawals_are_editable(logged_in):
     _insert_one(withdraw=0.0, deposit=50.0, category=None, note="refund")
     rows = logged_in.get("/api/dashboard").json()["transactions"]
     assert {t["txn_note"]: t["is_editable"] for t in rows} == {"spend": True, "refund": False}
+    # Exactly one of the two amounts is set: money out or money in
+    assert all((t["withdrawn"] > 0) != (t["deposited"] > 0) for t in rows)
 
 
 def test_upload_then_duplicate(logged_in, no_llm):

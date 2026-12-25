@@ -22,6 +22,8 @@ export interface Transaction {
   is_editable: boolean
   is_manual: boolean
   amount: string
+  withdrawn: number
+  deposited: number
 }
 
 export interface CategoryTotal {

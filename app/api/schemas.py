@@ -31,6 +31,8 @@ class Transaction(BaseModel):
     is_editable: bool
     is_manual: bool
     amount: str
+    withdrawn: float
+    deposited: float
 
 
 class CategoryTotal(BaseModel):

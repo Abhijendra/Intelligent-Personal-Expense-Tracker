@@ -1,114 +1,119 @@
-import { useCallback, useState } from 'react'
-import VideoModal from '../components/VideoModal'
+import { FileUp, MousePointerClick, ShieldCheck, Tags } from 'lucide-react'
+import { Link } from 'react-router'
+import Brand from '../components/Brand'
+import CategoryIcon from '../components/dashboard/CategoryIcon'
+import { useAuth } from '../context/auth'
+import { categoryLabel, formatMoney } from '../lib/format'
 
-const SAMPLE_STATS = [
-  { label: 'This month', value: '₹18,240', note: '+12% vs last', noteClass: 'stat-sub-danger' },
-  { label: 'Budget left', value: '₹6,760', note: '43% remaining', noteClass: 'stat-sub-accent' },
-  { label: 'Transactions', value: '34', note: 'this month', noteClass: '' },
+// Made-up figures for the picture of the app
+const SAMPLE_MONTHS = [
+  { month: 'Jan', value: 41200 },
+  { month: 'Feb', value: 36800 },
+  { month: 'Mar', value: 52400 },
+  { month: 'Apr', value: 44900 },
+  { month: 'May', value: 39600 },
+  { month: 'Jun', value: 47300 },
+  { month: 'Jul', value: 33900 },
+  { month: 'Aug', value: 38420 },
 ]
-
-const SAMPLE_BARS = [
-  { label: 'Food', barClass: 'cat-bar-food', width: '74%' },
-  { label: 'Travel', barClass: 'cat-bar-travel', width: '55%' },
-  { label: 'Bills', barClass: 'cat-bar-bills', width: '43%' },
+const SAMPLE_CATEGORIES = [
+  { name: 'food', value: 12480 },
+  { name: 'home', value: 11000 },
+  { name: 'transport', value: 8260 },
+  { name: 'shopping', value: 6680 },
 ]
 
 const FEATURES = [
   {
-    icon: '₹',
-    title: 'Log expenses instantly',
-    body: 'Add any expense in seconds. Category, amount, date, description — all in one simple form.',
+    Icon: FileUp,
+    title: 'Start with a file you already have',
+    body: 'Download the Excel statement from your bank and drop it in. There is nothing to type.',
   },
   {
-    icon: '◎',
-    title: 'Understand your patterns',
-    body: 'See exactly where your money goes with category breakdowns and monthly summaries.',
+    Icon: Tags,
+    title: 'Sorted for you',
+    body: 'Each payment gets a category. Change any of them, and your choice is kept from then on.',
   },
   {
-    icon: '◷',
-    title: 'Filter by time period',
-    body: 'View your spending for any date range — last week, last month, or a custom period.',
+    Icon: MousePointerClick,
+    title: 'Every number opens up',
+    body: 'Go from the year to a month, to a day, to the payment itself, one click at a time.',
+  },
+  {
+    Icon: ShieldCheck,
+    title: 'Your statement isn’t kept',
+    body: 'The file is deleted as soon as it has been read. Only the transactions are saved.',
   },
 ]
 
+function ProductPicture() {
+  const largest = Math.max(...SAMPLE_MONTHS.map((m) => m.value))
+  return (
+    <figure className="picture">
+      <div className="picture-window" aria-hidden>
+        <div className="picture-main">
+          <span className="hero-label">Total spent in August</span>
+          <span className="hero-total">{formatMoney(38420)}</span>
+          <div className="picture-bars">
+            {SAMPLE_MONTHS.map((m) => (
+              <div key={m.month}>
+                <span style={{ height: `calc((100% - 26px) * ${m.value / largest})` }} />
+                {m.month}
+              </div>
+            ))}
+          </div>
+        </div>
+        <ul className="picture-list">
+          {SAMPLE_CATEGORIES.map((c) => (
+            <li key={c.name}>
+              <CategoryIcon name={c.name} />
+              {categoryLabel(c.name)}
+              <strong>{formatMoney(c.value)}</strong>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <figcaption>Spendly’s overview, shown with sample figures</figcaption>
+    </figure>
+  )
+}
+
 export default function Landing() {
-  const [videoOpen, setVideoOpen] = useState(false)
-  const closeVideo = useCallback(() => setVideoOpen(false), [])
+  const { user } = useAuth()
+  const action = user ? { to: '/overview', label: 'Open Spendly' } : { to: '/login', label: 'Sign in' }
 
   return (
     <div className="landing-page">
-      <title>Spendly — Track Every Rupee</title>
-
-      <section className="hero">
-        <div className="hero-inner">
-          <div className="hero-badge">
-            <span className="hero-badge-dot"></span>
-            Free to use · No credit card needed
-          </div>
-          <h1 className="hero-title">
-            Track every rupee.
-            <br />
-            <span className="hero-title-accent">Know where it goes.</span>
-          </h1>
-          <p className="hero-subtitle">
-            Spendly helps you log expenses, spot patterns, and stay on budget — without the spreadsheet headache.
-          </p>
-          <div className="hero-actions">
-            <button type="button" className="btn-secondary" onClick={() => setVideoOpen(true)}>
-              See how it works
-            </button>
-          </div>
-        </div>
-        <div className="hero-browser">
-          <div className="browser-bar">
-            <span className="browser-dot dot-red"></span>
-            <span className="browser-dot dot-yellow"></span>
-            <span className="browser-dot dot-green"></span>
-          </div>
-          <div className="browser-body">
-            <div className="stat-cards">
-              {SAMPLE_STATS.map((s) => (
-                <div className="stat-card" key={s.label}>
-                  <span className="stat-label">{s.label}</span>
-                  <span className="stat-value">{s.value}</span>
-                  <span className={`stat-sub ${s.noteClass}`}>{s.note}</span>
-                </div>
-              ))}
-            </div>
-            <div className="category-bars">
-              {SAMPLE_BARS.map((b) => (
-                <div className="cat-row" key={b.label}>
-                  <span className="cat-label">{b.label}</span>
-                  <div className="cat-track">
-                    <div className={`cat-bar ${b.barClass}`} style={{ width: b.width }}></div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="features">
-        <div className="features-inner">
-          {FEATURES.map((f) => (
-            <div className="feature-card" key={f.title}>
-              <div className="feature-icon">{f.icon}</div>
-              <h3 className="feature-title">{f.title}</h3>
-              <p className="feature-body">{f.body}</p>
+      <title>Spendly — See where your money goes</title>
+      <header className="landing-nav">
+        <Brand />
+        <Link className="btn" to={action.to}>
+          {action.label}
+        </Link>
+      </header>
+      <main>
+        <section className="landing-hero">
+          <h1>See where your money goes</h1>
+          <p>Drop in your bank statement. Spendly sorts every payment and shows you the whole picture.</p>
+          <Link className="btn btn--primary btn--large" to={action.to}>
+            {user ? 'Open your overview' : 'Sign in to start'}
+          </Link>
+          <ProductPicture />
+        </section>
+        <section className="features">
+          {FEATURES.map(({ Icon, title, body }) => (
+            <div key={title}>
+              <Icon size={24} strokeWidth={1.5} aria-hidden />
+              <h2>{title}</h2>
+              <p>{body}</p>
             </div>
           ))}
-        </div>
-      </section>
-
-      <section className="cta-section">
-        <div className="cta-inner">
-          <h2 className="cta-title">Ready to take control?</h2>
-          <p className="cta-body">Join thousands of people who track their expenses with Spendly.</p>
-        </div>
-      </section>
-
-      {videoOpen && <VideoModal onClose={closeVideo} />}
+        </section>
+      </main>
+      <footer className="landing-footer">
+        <Brand />
+        <p>Track every rupee. Own your finances.</p>
+      </footer>
     </div>
   )
 }
