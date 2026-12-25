@@ -2,6 +2,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -35,6 +36,8 @@ app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
 @app.exception_handler(LoginRequired)
 def login_required_handler(request: Request, exc: LoginRequired):
+    if request.url.path.startswith("/api/"):
+        return JSONResponse({"detail": "Please sign in."}, status_code=401)
     return redirect(request, "login")
 
 
@@ -42,6 +45,10 @@ def login_required_handler(request: Request, exc: LoginRequired):
 # which suits the blocking sqlite3 / openpyxl / OpenAI calls.
 for module in (pages, auth, profile, transactions):
     app.include_router(module.router)
+
+# JSON API used by the React frontend
+for module in (auth, profile, transactions):
+    app.include_router(module.api_router, prefix="/api")
 
 
 if __name__ == "__main__":

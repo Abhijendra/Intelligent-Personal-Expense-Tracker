@@ -3,7 +3,7 @@ from fastapi import Request
 
 
 class LoginRequired(Exception):
-    """Raised by login_required; main.py turns it into a redirect to /login."""
+    """Raised by login_required; main.py turns it into a 401 (API) or a redirect to /login."""
 
 
 def login_required(request: Request) -> int:
