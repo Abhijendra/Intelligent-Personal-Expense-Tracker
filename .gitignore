@@ -9,3 +9,4 @@ config/categories.json
 nohup.out
 .claude/
 .pytest_cache/
+docs/
