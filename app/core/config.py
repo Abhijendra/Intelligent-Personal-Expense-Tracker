@@ -45,7 +45,6 @@ class Settings(BaseSettings):
     # ==========================================
     # 2b. Filesystem paths (override via env if needed)
     # ==========================================
-    UPLOAD_DIR: Path = BASE_DIR / "data" / "uploads"
     CATEGORIES_PATH: Path = BASE_DIR / "config" / "categories.json"
     
     # ==========================================

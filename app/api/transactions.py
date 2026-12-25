@@ -1,12 +1,12 @@
 """Statement upload and categorisation."""
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from app.api.deps import login_required
 from app.api.schemas import CategoryChange, CategoryResult, RefreshResult, UploadResult
-from app.core.config import settings
-from app.db.db import (create_upload, delete_upload, finish_upload, get_transaction,
+from app.db.db import (create_upload, finish_upload, get_transaction,
                        insert_transactions, reset_transaction_to_auto,
                        update_transaction_category)
 from app.services.categoriser import (categorise_transactions, get_category_names,
@@ -15,33 +15,33 @@ from app.services.excel_parser import parse_file
 
 router = APIRouter()
 
-UPLOAD_DIR = settings.UPLOAD_DIR
-
 
 class StatementError(Exception):
     """The uploaded statement can't be imported; the message is shown to the user."""
 
 
 def import_statement(statement: UploadFile | None) -> dict:
-    """Store, parse and import an uploaded statement. Raises StatementError if it can't be read."""
+    """Parse and import an uploaded statement. Raises StatementError if it can't be read.
+
+    The Excel file is sensitive, so it is never kept: only its rows are stored.
+    """
     # Path(...).name drops any directory parts a client may send in the filename
     filename = Path(statement.filename).name if statement and statement.filename else ""
     if Path(filename).suffix.lower() not in (".xls", ".xlsx"):
         raise StatementError("Please upload a valid Excel file (.xls or .xlsx).")
-    # The upload id prefixes the stored name, so re-uploading a filename never overwrites it
+    # Only this user can read the temporary folder, and it is deleted when the
+    # block ends, even if parsing fails
+    with TemporaryDirectory(prefix="spendly-") as folder:
+        path = Path(folder) / f"statement{Path(filename).suffix}"
+        path.write_bytes(statement.file.read())
+        try:
+            rows = parse_file(path)
+        except ValueError as e:
+            raise StatementError(str(e))
+    # Recorded only now, so unreadable files are not part of the history
     upload_id = create_upload(filename)
-    dest = UPLOAD_DIR / f"{upload_id}_{filename}"
-    with open(dest, "wb") as out:
-        out.write(statement.file.read())
-    try:
-        rows = parse_file(dest)
-    except ValueError as e:
-        # Unreadable files are not part of the history
-        dest.unlink(missing_ok=True)
-        delete_upload(upload_id)
-        raise StatementError(str(e))
     result = insert_transactions(rows, upload_id=upload_id)
-    finish_upload(upload_id, str(dest), result["inserted"], result["skipped"])
+    finish_upload(upload_id, result["inserted"], result["skipped"])
     categorise_transactions(result["ids"])
     if result["skipped"]:
         message = f"{result['inserted']} transactions imported. {result['skipped']} duplicates skipped."

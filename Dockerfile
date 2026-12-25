@@ -23,10 +23,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 COPY --from=frontend /frontend/dist frontend/dist
 
-# Uploaded statements live here; mount a volume to persist them.
-# The database is external: pass DATABASE_URL when running the container.
-RUN mkdir -p data/uploads
-VOLUME /app/data
+# Nothing is stored in the container: pass DATABASE_URL to point it at PostgreSQL.
 
 EXPOSE 5003
 

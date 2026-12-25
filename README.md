@@ -77,6 +77,8 @@ Upload .xls / .xlsx
   → LLM categorization for unmatched transactions
 ```
 
+The Excel file is deleted as soon as it has been read. Only its transactions are kept.
+
 ### Categorization
 
 1. **Keyword matching** — each category in `config/categories.json` has a list of keywords. If any keyword appears in the transaction note or beneficiary name, the category is assigned.
@@ -111,9 +113,7 @@ UPI narrations (`UPI-<beneficiary>@...-<note>`) are automatically split into a b
 ├── config/
 │   └── categories.json       # category → [keywords] mapping
 ├── frontend/                 # React 19 + Vite + TypeScript
-├── scripts/                  # one-off SQLite → PostgreSQL copy
-├── data/
-│   └── uploads/              # Uploaded statement files
+├── scripts/                  # one-off data scripts
 └── tests/
 ```
 

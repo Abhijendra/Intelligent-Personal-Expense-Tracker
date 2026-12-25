@@ -38,7 +38,7 @@ pip install -r requirements.txt
 ### Core Workflow
 
 1. User uploads a bank statement (`.xls` or `.xlsx`)
-2. `excel_parser.py` parses the file into rows
+2. `excel_parser.py` parses the file into rows; the file is then deleted (never keep it, it is sensitive)
 3. Rows are inserted into the `transactions` table (duplicates skipped via `UNIQUE` constraint)
 4. `categoriser.py` assigns categories using keyword matching, then LLM fallback
 
@@ -84,7 +84,7 @@ app/
     profile.py                # get_user_profile(), get_spending_report() — dashboard queries
     users.py                  # register()
     categoriser.py            # categorise_transactions(), recategorise_all_transactions(), llm_categorise_transactions()
-  core/config.py              # pydantic Settings: env vars, .env loading, DATABASE_URL, upload/categories paths
+  core/config.py              # pydantic Settings: env vars, .env loading, DATABASE_URL, categories path
 config/categories.json        # category → [keywords] mapping
 frontend/                     # React 19 + Vite + TypeScript
   vite.config.ts              # dev server forwards /api to port 5003 (override with API_URL)
@@ -99,11 +99,10 @@ frontend/                     # React 19 + Vite + TypeScript
     test/                     # Vitest + Testing Library
 scripts/
   migrate_sqlite_to_postgres.py  # one-off copy of the old data/app.db
-data/
-  uploads/                    # uploaded Excel files
+  backfill_uploads.py            # one-off: rebuild upload history from old Excel files (preview unless --save)
 tests/
   conftest.py                 # runs tests in a temporary PostgreSQL schema, dropped afterwards
-  test_api.py, test_routes.py, test_categoriser.py, test_migration.py
+  test_api.py, test_routes.py, test_categoriser.py, test_migration.py, test_backfill.py
 ```
 
 ### Request Flow
@@ -137,6 +136,8 @@ React (frontend/src/api/client.ts) → app/main.py → app/api/<router> → app/
 | category       | TEXT    |
 | category_source| TEXT    | `keyword` / `llm` / `manual`; NULL on old rows |
 | upload_id      | INTEGER | References `uploads.id`; NULL on rows imported before upload history existed |
+| occurrence     | INTEGER | 1, 2, 3... for identical rows within one statement |
+| upi_ref        | TEXT    | 12-digit UPI reference; stored only, not sent to the frontend; NULL on old and non-UPI rows |
 
 **`uploads`** — one row per successfully imported statement
 
@@ -144,12 +145,12 @@ React (frontend/src/api/client.ts) → app/main.py → app/api/<router> → app/
 |---------------|---------|
 | id            | INTEGER PK (identity) |
 | filename      | TEXT    |
-| stored_path   | TEXT    | saved as `data/uploads/<id>_<filename>` so re-uploads never overwrite |
+| stored_path   | TEXT    | only set on uploads made when files were still kept; NULL on new ones |
 | uploaded_at   | TIMESTAMPTZ |
 | rows_inserted | INTEGER |
 | rows_skipped  | INTEGER |
 
-Duplicate detection: `UNIQUE(date, beneficiary, txn_note, withdraw_amount, deposit_amount)`
+Duplicate detection: `UNIQUE(date, beneficiary, txn_note, withdraw_amount, deposit_amount, occurrence)`. `occurrence` keeps identical payments made on the same day; the parser assigns it per statement, so re-uploads are still skipped.
 
 > Note: The column is `withdraw_amount` (not `withdrawal_amount` as in earlier docs).
 
@@ -200,7 +201,8 @@ Protected API routes return 401 when signed out. React pages: `/`, `/login`, `/p
 
 Both parsers:
 - Locate the header row by scanning for a `"Date"` cell in column 1
-- Parse `Narration` field: UPI narrations (`UPI-<beneficiary>@...-<note>`) are split into `beneficiary` + `txn_note`
+- Parse `Narration` field: UPI narrations (`UPI-<beneficiary>@...-<note>`) are split into `beneficiary` + `txn_note`, and the 12-digit reference goes to `upi_ref`
+- Number identical rows within a statement (`occurrence`)
 - Skip rows with zero withdrawal and zero deposit
 - Normalize dates to `YYYY-MM-DD`
 

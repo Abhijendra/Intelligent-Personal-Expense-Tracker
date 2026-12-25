@@ -6,7 +6,6 @@ tables) that is dropped afterwards. The connection can see only that schema, so
 tests never touch the real tables. Set TEST_DATABASE_URL to use another database.
 """
 import os
-import tempfile
 import uuid
 from io import BytesIO
 from pathlib import Path
@@ -20,9 +19,6 @@ from psycopg.conninfo import make_conninfo
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
-_TEST_DIR = Path(tempfile.mkdtemp(prefix="spendly-tests-"))
-(_TEST_DIR / "uploads").mkdir()
-
 TEST_USER_NAME = "Test User"
 TEST_USER_EMAIL = "test@example.com"
 TEST_USER_PASSWORD = "test-password-123"
@@ -30,7 +26,6 @@ TEST_USER_PASSWORD = "test-password-123"
 _BASE_URL = os.environ.get("TEST_DATABASE_URL") or os.environ["DATABASE_URL"]
 _SCHEMA = f"spendly_test_{uuid.uuid4().hex}"
 os.environ["DATABASE_URL"] = make_conninfo(_BASE_URL, options=f"-c search_path={_SCHEMA}")
-os.environ["UPLOAD_DIR"] = str(_TEST_DIR / "uploads")
 os.environ["DEV_USER_NAME"] = TEST_USER_NAME
 os.environ["DEV_USER_EMAIL"] = TEST_USER_EMAIL
 os.environ["DEV_USER_PASSWORD"] = TEST_USER_PASSWORD
