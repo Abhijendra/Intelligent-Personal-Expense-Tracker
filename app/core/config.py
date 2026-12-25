@@ -38,14 +38,13 @@ class Settings(BaseSettings):
     # ==========================================
     # 2. Database & Checkpointer Configuration
     # ==========================================
-    # Not used by the app yet (it uses raw sqlite3 via DB_PATH below)
-    DATABASE_URL: str = "sqlite+aiosqlite:///./sql_app.db"
+    # Required, e.g. postgresql://user:password@localhost:5433/spendly-db
+    # SecretStr because the URL contains the database password
+    DATABASE_URL: SecretStr
 
     # ==========================================
     # 2b. Filesystem paths (override via env if needed)
     # ==========================================
-    DB_PATH: Path = BASE_DIR / "data" / "app.db"
-    UPLOAD_DIR: Path = BASE_DIR / "data" / "uploads"
     CATEGORIES_PATH: Path = BASE_DIR / "config" / "categories.json"
     
     # ==========================================

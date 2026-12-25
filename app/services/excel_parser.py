@@ -1,3 +1,5 @@
+import re
+from collections import Counter
 from pathlib import Path
 from datetime import datetime
 import openpyxl
@@ -47,6 +49,32 @@ def parse_narration(narration) -> tuple[str, str]:
         txn_note = narration.rsplit("-", 1)[-1].strip()
         return beneficiary, txn_note
     return narration, ""
+
+
+def parse_upi_ref(narration) -> str | None:
+    """The 12-digit UPI reference: UPI-<beneficiary>@<bank>-<ifsc>-<reference>-<note>."""
+    narration = str(narration or "").strip()
+    if not narration.startswith("UPI-"):
+        return None
+    # Skip everything before "@": a UPI id can itself be a 12-digit phone number
+    after_upi_id = narration[narration.find("@") + 1:]
+    match = re.search(r"-\s*(\d{12})\s*-", after_upi_id)
+    return match.group(1) if match else None
+
+
+def number_repeats(rows: list[dict]) -> None:
+    """Number identical rows of one statement 1, 2, 3... in `occurrence`.
+
+    Paying the same shop the same amount twice in a day gives two identical rows.
+    The number lets both be saved, while re-uploading the statement still gives
+    the same numbers, so its rows are recognised as duplicates.
+    """
+    counts = Counter()
+    for r in rows:
+        key = (r["date"], r["beneficiary"], r["txn_note"],
+               round(r["withdraw_amount"], 2), round(r["deposit_amount"], 2))
+        counts[key] += 1
+        r["occurrence"] = counts[key]
 
 
 def _parse_xlsx(file_path: Path) -> list[dict]:
@@ -101,6 +129,8 @@ def _parse_xlsx(file_path: Path) -> list[dict]:
                 "withdraw_amount": withdraw_amount,
                 "deposit_amount": deposit_amount,
                 "category": None,
+                "upi_ref": parse_upi_ref(narration_check),
+                "narration": str(narration_check).strip(),  # full bank text; not stored
             })
 
         return rows
@@ -163,6 +193,8 @@ def _parse_xls(file_path: Path) -> list[dict]:
                 "withdraw_amount": withdraw_amount,
                 "deposit_amount": deposit_amount,
                 "category": None,
+                "upi_ref": parse_upi_ref(narration_check),
+                "narration": str(narration_check).strip(),  # full bank text; not stored
             })
 
         return rows
@@ -175,7 +207,10 @@ def _parse_xls(file_path: Path) -> list[dict]:
 def parse_file(file_path: Path) -> list[dict]:
     suffix = Path(file_path).suffix.lower()
     if suffix == ".xlsx":
-        return _parse_xlsx(file_path)
+        rows = _parse_xlsx(file_path)
     elif suffix == ".xls":
-        return _parse_xls(file_path)
-    raise ValueError(f"Unsupported file format: {suffix}")
+        rows = _parse_xls(file_path)
+    else:
+        raise ValueError(f"Unsupported file format: {suffix}")
+    number_repeats(rows)
+    return rows

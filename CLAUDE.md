@@ -27,18 +27,18 @@ source .venv/bin/activate && pytest tests/test_foo.py
 pip install -r requirements.txt
 ```
 
-> The application automatically initializes the SQLite database (`data/app.db`) on startup via `init_db()` in the FastAPI `lifespan` handler in `app/main.py`. `seed_db()` is currently commented out.
+> The application automatically creates any missing PostgreSQL tables on startup via `init_db()` in the FastAPI `lifespan` handler in `app/main.py`. `seed_db()` is currently commented out.
 
 ---
 
 ## Project Overview
 
-**Spendly** is a personal expense tracker with a FastAPI + SQLite backend and a React + TypeScript frontend. Users upload bank statement Excel files to track and categorize spending.
+**Spendly** is a personal expense tracker with a FastAPI + PostgreSQL backend and a React + TypeScript frontend. Users upload bank statement Excel files to track and categorize spending.
 
 ### Core Workflow
 
 1. User uploads a bank statement (`.xls` or `.xlsx`)
-2. `excel_parser.py` parses the file into rows
+2. `excel_parser.py` parses the file into rows; the file is then deleted (never keep it, it is sensitive)
 3. Rows are inserted into the `transactions` table (duplicates skipped via `UNIQUE` constraint)
 4. `categoriser.py` assigns categories using keyword matching, then LLM fallback
 
@@ -62,7 +62,7 @@ pip install -r requirements.txt
 - **Python**: 3.12
 - **Frontend**: React 19, Vite, TypeScript, built to `frontend/dist` and served by FastAPI
 - **Environment**: `.venv/`
-- **Database**: SQLite at `data/app.db` (raw `sqlite3`, no ORM)
+- **Database**: PostgreSQL via `DATABASE_URL` in `.env` (raw SQL with `psycopg` 3, no ORM)
 - **LLM**: OpenAI API (`OPENAI_API_KEY`, `OPENAI_MODEL` env vars via `.env`)
 
 ### File Structure
@@ -78,13 +78,13 @@ app/
     transactions.py           # /api/upload, /api/refresh-categories, /api/transactions/{id}/category
     frontend.py               # serves frontend/dist for every non-API address
   db/
-    db.py                     # get_db, init_db, seed_db, insert_transactions, update_transaction_category
+    db.py                     # get_db (connection pool), close_pool, init_db, seed_db, insert_transactions, update_transaction_category
   services/
     excel_parser.py           # parse_file() — supports .xlsx (openpyxl) and .xls (xlrd)
     profile.py                # get_user_profile(), get_spending_report() — dashboard queries
     users.py                  # register()
     categoriser.py            # categorise_transactions(), recategorise_all_transactions(), llm_categorise_transactions()
-  core/config.py              # pydantic Settings: env vars, .env loading, DB/upload/categories paths
+  core/config.py              # pydantic Settings: env vars, .env loading, DATABASE_URL, categories path
 config/categories.json        # category → [keywords] mapping
 frontend/                     # React 19 + Vite + TypeScript
   vite.config.ts              # dev server forwards /api to port 5003 (override with API_URL)
@@ -97,18 +97,18 @@ frontend/                     # React 19 + Vite + TypeScript
     pages/                    # Landing, Login, Profile, NotFound
     styles/                   # style.css (shared); landing.css and dashboard.css are scoped to a wrapper class
     test/                     # Vitest + Testing Library
-data/
-  app.db                      # SQLite database
-  uploads/                    # uploaded Excel files
+scripts/
+  migrate_sqlite_to_postgres.py  # one-off copy of the old data/app.db
+  backfill_uploads.py            # one-off: rebuild upload history from old Excel files (preview unless --save)
 tests/
-  conftest.py
-  test_api.py, test_routes.py, test_categoriser.py
+  conftest.py                 # runs tests in a temporary PostgreSQL schema, dropped afterwards
+  test_api.py, test_routes.py, test_categoriser.py, test_migration.py, test_backfill.py
 ```
 
 ### Request Flow
 
 ```
-React (frontend/src/api/client.ts) → app/main.py → app/api/<router> → app/db/db.py → SQLite (data/app.db)
+React (frontend/src/api/client.ts) → app/main.py → app/api/<router> → app/db/db.py → PostgreSQL
 ```
 
 ### Database Schema
@@ -117,38 +117,40 @@ React (frontend/src/api/client.ts) → app/main.py → app/api/<router> → app/
 
 | Column        | Type    |
 |---------------|---------|
-| id            | INTEGER PK AUTOINCREMENT |
+| id            | INTEGER PK (identity) |
 | name          | TEXT    |
 | email         | TEXT UNIQUE |
 | password_hash | TEXT    |
-| created_at    | TEXT    |
+| created_at    | TIMESTAMPTZ |
 
 **`transactions`**
 
 | Column         | Type    |
 |----------------|---------|
-| id             | INTEGER PK AUTOINCREMENT |
-| date           | TEXT    |
+| id             | INTEGER PK (identity) |
+| date           | TEXT    | `YYYY-MM-DD`; unrecognised formats are kept as-is |
 | beneficiary    | TEXT    |
 | txn_note       | TEXT    |
-| withdraw_amount| REAL    |
-| deposit_amount | REAL    |
+| withdraw_amount| NUMERIC(14,2) |
+| deposit_amount | NUMERIC(14,2) |
 | category       | TEXT    |
 | category_source| TEXT    | `keyword` / `llm` / `manual`; NULL on old rows |
-| upload_id      | INTEGER | Source `uploads.id`; NULL on rows imported before upload history existed |
+| upload_id      | INTEGER | References `uploads.id`; NULL on rows imported before upload history existed |
+| occurrence     | INTEGER | 1, 2, 3... for identical rows within one statement |
+| upi_ref        | TEXT    | 12-digit UPI reference; stored only, not sent to the frontend; NULL on old and non-UPI rows |
 
 **`uploads`** — one row per successfully imported statement
 
 | Column        | Type    |
 |---------------|---------|
-| id            | INTEGER PK AUTOINCREMENT |
+| id            | INTEGER PK (identity) |
 | filename      | TEXT    |
-| stored_path   | TEXT    | saved as `data/uploads/<id>_<filename>` so re-uploads never overwrite |
-| uploaded_at   | TEXT    |
+| stored_path   | TEXT    | only set on uploads made when files were still kept; NULL on new ones |
+| uploaded_at   | TIMESTAMPTZ |
 | rows_inserted | INTEGER |
 | rows_skipped  | INTEGER |
 
-Duplicate detection: `UNIQUE(date, beneficiary, txn_note, withdraw_amount, deposit_amount)`
+Duplicate detection: `UNIQUE(date, beneficiary, txn_note, withdraw_amount, deposit_amount, occurrence)`. `occurrence` keeps identical payments made on the same day; the parser assigns it per statement, so re-uploads are still skipped.
 
 > Note: The column is `withdraw_amount` (not `withdrawal_amount` as in earlier docs).
 
@@ -199,7 +201,8 @@ Protected API routes return 401 when signed out. React pages: `/`, `/login`, `/p
 
 Both parsers:
 - Locate the header row by scanning for a `"Date"` cell in column 1
-- Parse `Narration` field: UPI narrations (`UPI-<beneficiary>@...-<note>`) are split into `beneficiary` + `txn_note`
+- Parse `Narration` field: UPI narrations (`UPI-<beneficiary>@...-<note>`) are split into `beneficiary` + `txn_note`, and the 12-digit reference goes to `upi_ref`
+- Number identical rows within a statement (`occurrence`)
 - Skip rows with zero withdrawal and zero deposit
 - Normalize dates to `YYYY-MM-DD`
 
@@ -210,8 +213,8 @@ Both parsers:
 - Write modular and maintainable code
 - Prioritize clarity and readability; keep the codebase beginner-friendly
 - Use `pathlib` for all file system and path operations (not `os`)
-- No ORM — use raw `sqlite3` throughout
-- Routes are plain `def` (threadpool), not `async def`, because sqlite3/openpyxl/OpenAI calls block
+- No ORM — use raw SQL with `psycopg` throughout: `with get_db() as conn:` (commits on success) and `%s` placeholders
+- Routes are plain `def` (threadpool), not `async def`, because psycopg/openpyxl/OpenAI calls block
 - Frontend: small function components, no state library; all backend calls go through `api/client.ts`
 - Change `app/api/schemas.py` and `frontend/src/api/types.ts` together
 
@@ -223,6 +226,7 @@ See `requirements.txt`:
 
 - `fastapi`, `uvicorn`, `python-multipart`, `itsdangerous` — web framework, server, upload parsing, signed sessions
 - `werkzeug` — password hashing only
+- `psycopg[binary,pool]` — PostgreSQL driver and connection pool
 - `openpyxl`, `xlrd>=2.0` — Excel parsing
 - `openai` — LLM categorization fallback
 - `pydantic-settings`, `python-dotenv` — settings and `.env` loading (`app/core/config.py`)

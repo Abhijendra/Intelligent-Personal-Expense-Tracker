@@ -1,10 +1,10 @@
-"""Uploads, manual categories and the database upgrade, tested through the API."""
-import os
+"""Uploads, manual categories tested through the API."""
 from io import BytesIO
-from pathlib import Path
 
 import openpyxl
+import pytest
 
+from app.services.excel_parser import parse_file, parse_upi_ref
 from tests.conftest import make_statement_xlsx, post_file
 
 
@@ -28,10 +28,8 @@ def seed_transactions():
 def count_transactions() -> int:
     from app.db.db import get_db
 
-    conn = get_db()
-    n = conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
-    conn.close()
-    return n
+    with get_db() as conn:
+        return conn.execute("SELECT COUNT(*) AS n FROM transactions").fetchone()["n"]
 
 
 def test_upload_corrupt_xlsx_shows_error(logged_in, no_llm):
@@ -63,16 +61,13 @@ def test_upload_valid_xlsx_imports_rows(logged_in, no_llm):
     assert "2 transactions imported successfully." in resp.text
     assert count_transactions() == 2
     assert len(no_llm) == 1 and len(no_llm[0]) == 2   # categoriser got the new ids
-    assert list(Path(os.environ["UPLOAD_DIR"]).glob("*_april.xlsx"))
 
 
 def _uploads():
     from app.db.db import get_db
 
-    conn = get_db()
-    rows = [dict(r) for r in conn.execute("SELECT * FROM uploads ORDER BY id")]
-    conn.close()
-    return rows
+    with get_db() as conn:
+        return conn.execute("SELECT * FROM uploads ORDER BY id").fetchall()
 
 
 def test_upload_records_history_and_links_transactions(logged_in, no_llm):
@@ -84,32 +79,41 @@ def test_upload_records_history_and_links_transactions(logged_in, no_llm):
     [up] = _uploads()
     assert up["filename"] == "history.xlsx"
     assert (up["rows_inserted"], up["rows_skipped"]) == (2, 0)
-    assert Path(up["stored_path"]).exists()
+    assert up["stored_path"] is None   # the file itself is not kept
 
     from app.db.db import get_db
-    conn = get_db()
-    linked = conn.execute("SELECT COUNT(*) FROM transactions WHERE upload_id = ?",
-                          (up["id"],)).fetchone()[0]
-    conn.close()
+    with get_db() as conn:
+        linked = conn.execute("SELECT COUNT(*) AS n FROM transactions WHERE upload_id = %s",
+                              (up["id"],)).fetchone()["n"]
     assert linked == 2
 
 
-def test_same_filename_twice_keeps_both_files(logged_in, no_llm):
-    first = make_statement_xlsx([("2026-04-01", "UPI-ZOMATO@okaxis-dinner", 250.0, None)])
-    second = make_statement_xlsx([("2026-05-01", "UPI-ZOMATO@okaxis-lunch", 300.0, None)])
-    post_file(logged_in, "/api/upload", "statement", "same.xlsx", first)
-    post_file(logged_in, "/api/upload", "statement", "same.xlsx", second)
-    ups = _uploads()
-    assert len(ups) == 2
-    assert ups[0]["stored_path"] != ups[1]["stored_path"]
-    assert all(Path(u["stored_path"]).exists() for u in ups)
+@pytest.mark.parametrize("content,status", [
+    (make_statement_xlsx([("2026-04-01", "UPI-ZOMATO@okaxis-dinner", 250.0, None)]), 200),
+    (b"not a real workbook", 400),
+])
+def test_uploaded_file_is_deleted(logged_in, no_llm, tmp_path, monkeypatch, content, status):
+    import app.api.transactions as transactions
+
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    seen = []
+
+    def spy(path):
+        seen.append(path)
+        assert path.is_file() and path.is_relative_to(tmp_path)
+        return parse_file(path)
+
+    monkeypatch.setattr(transactions, "parse_file", spy)
+    resp = post_file(logged_in, "/api/upload", "statement", "april.xlsx", content)
+    assert resp.status_code == status
+    assert len(seen) == 1
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_failed_uploads_are_not_recorded(logged_in, no_llm):
     post_file(logged_in, "/api/upload", "statement", "notes.txt", b"hello")
     post_file(logged_in, "/api/upload", "statement", "bad.xlsx", b"not a real workbook")
     assert _uploads() == []
-    assert not list(Path(os.environ["UPLOAD_DIR"]).glob("*_bad.xlsx"))
 
 
 def test_upload_duplicate_rows_are_skipped(logged_in, no_llm):
@@ -120,16 +124,92 @@ def test_upload_duplicate_rows_are_skipped(logged_in, no_llm):
     assert count_transactions() == 1
 
 
+def _tea(ref):
+    return ("2026-04-01", f"UPI-TEA SHOP@ybl-YESB0YBLUPI-{ref}-UPI", 20.0, None)
+
+
+def _saved_teas():
+    from app.db.db import get_db
+
+    with get_db() as conn:
+        rows = conn.execute("SELECT occurrence, upi_ref FROM transactions ORDER BY id").fetchall()
+    return [(r["occurrence"], r["upi_ref"]) for r in rows]
+
+
+def test_identical_payments_in_one_statement_are_all_saved(logged_in, no_llm):
+    content = make_statement_xlsx([_tea("111111111111"), _tea("222222222222")])
+    expected = [(1, "111111111111"), (2, "222222222222")]
+
+    first = post_file(logged_in, "/api/upload", "statement", "a.xlsx", content)
+    assert (first.json()["inserted"], first.json()["skipped"]) == (2, 0)
+    assert _saved_teas() == expected
+
+    again = post_file(logged_in, "/api/upload", "statement", "a.xlsx", content)
+    assert (again.json()["inserted"], again.json()["skipped"]) == (0, 2)
+    assert _saved_teas() == expected
+
+
+def test_overlapping_statement_adds_only_new_payments(logged_in, no_llm):
+    post_file(logged_in, "/api/upload", "statement", "a.xlsx",
+              make_statement_xlsx([_tea("111111111111")]))
+    longer = post_file(logged_in, "/api/upload", "statement", "b.xlsx",
+                       make_statement_xlsx([_tea("111111111111"), _tea("222222222222")]))
+    assert (longer.json()["inserted"], longer.json()["skipped"]) == (1, 1)
+    assert _saved_teas() == [(1, "111111111111"), (2, "222222222222")]
+
+
+@pytest.mark.parametrize("narration,ref", [
+    ("UPI-TEA SHOP-TEA@YBL-YESB0YBLUPI-512345678901-PAYMENT FROM PHONE", "512345678901"),
+    ("UPI-RAVI-919876543210-1@YBL-YESB0YBLUPI-512345678901-UPI", "512345678901"),  # phone in UPI id
+    ("UPI-TEA SHOP@YBL-NO REFERENCE", None),
+    ("UPI-TEA SHOP@YBL-YESB0YBLUPI-5123456789012-UPI", None),  # 13 digits
+    ("NEFT-HDFC-512345678901-SALARY", None),
+    (None, None),
+])
+def test_parse_upi_ref(narration, ref):
+    assert parse_upi_ref(narration) == ref
+
+
+def test_init_db_upgrades_old_transactions_table(db):
+    """A table without occurrence/upi_ref gains them and keeps its rows."""
+    from app.db.db import get_db, init_db, insert_transactions
+
+    with get_db() as conn:
+        conn.execute("DROP TABLE transactions")
+        conn.execute("""
+            CREATE TABLE transactions (
+                id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+                date TEXT COLLATE "C" NOT NULL, beneficiary TEXT NOT NULL,
+                txn_note TEXT NOT NULL DEFAULT '', withdraw_amount NUMERIC(14, 2) NOT NULL,
+                deposit_amount NUMERIC(14, 2) NOT NULL, category TEXT, category_source TEXT,
+                upload_id INTEGER REFERENCES uploads(id),
+                UNIQUE (date, beneficiary, txn_note, withdraw_amount, deposit_amount))
+        """)
+    payment = {"date": "2026-04-01", "beneficiary": "B", "txn_note": "x",
+               "withdraw_amount": 20.0, "deposit_amount": 0.0, "category": "food"}
+    with get_db() as conn:
+        conn.execute("INSERT INTO transactions (date, beneficiary, txn_note, withdraw_amount, "
+                     "deposit_amount, category) VALUES ('2026-04-01', 'B', 'x', 20, 0, 'food')")
+
+    init_db()
+    init_db()  # safe to repeat
+
+    result = insert_transactions([{**payment, "occurrence": 1}, {**payment, "occurrence": 2}])
+    assert (result["inserted"], result["skipped"]) == (1, 1)
+    with get_db() as conn:
+        old = conn.execute("SELECT category, occurrence, upi_ref FROM transactions ORDER BY id").fetchone()
+    assert old == {"category": "food", "occurrence": 1, "upi_ref": None}
+
+
 # ------------------------------------------------------------------ #
 # Manual category change                                              #
 # ------------------------------------------------------------------ #
 def _txn_row(txn_id):
     from app.db.db import get_db
 
-    conn = get_db()
-    row = conn.execute("SELECT category, category_source FROM transactions WHERE id = ?", (txn_id,)).fetchone()
-    conn.close()
-    return row
+    with get_db() as conn:
+        return conn.execute("SELECT category, category_source FROM transactions WHERE id = %s",
+                            (txn_id,)).fetchone()
 
 
 def _insert_one(withdraw=100.0, deposit=0.0, category="food", note="x"):
@@ -187,34 +267,3 @@ def test_refresh_preserves_manual_category(logged_in):
     logged_in.post(f"/api/transactions/{txn_id}/category", json={"category": "travel"})
     logged_in.post("/api/refresh-categories")
     assert _txn_row(txn_id)["category"] == "travel"
-
-
-def test_init_db_migrates_old_schema(tmp_path, monkeypatch):
-    """A DB created before upload history gains upload_id + uploads, keeping its rows."""
-    import sqlite3
-    import app.db.db as dbmod
-
-    old = tmp_path / "old.db"
-    conn = sqlite3.connect(old)
-    conn.execute("""
-        CREATE TABLE transactions (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL,
-            beneficiary TEXT NOT NULL, txn_note TEXT NOT NULL DEFAULT '',
-            withdraw_amount REAL NOT NULL, deposit_amount REAL NOT NULL,
-            category TEXT, category_source TEXT,
-            UNIQUE(date, beneficiary, txn_note, withdraw_amount, deposit_amount))
-    """)
-    conn.execute("INSERT INTO transactions (date, beneficiary, withdraw_amount, deposit_amount)"
-                 " VALUES ('2026-01-01', 'x', 10, 0)")
-    conn.commit()
-    conn.close()
-
-    monkeypatch.setattr(dbmod, "DB_PATH", old)
-    dbmod.init_db()
-
-    conn = sqlite3.connect(old)
-    cols = [r[1] for r in conn.execute("PRAGMA table_info(transactions)")]
-    assert "upload_id" in cols
-    assert conn.execute("SELECT upload_id FROM transactions").fetchone() == (None,)
-    assert conn.execute("SELECT COUNT(*) FROM uploads").fetchone() == (0,)
-    conn.close()
