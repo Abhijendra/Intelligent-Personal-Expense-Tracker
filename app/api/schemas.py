@@ -31,6 +31,8 @@ class Transaction(BaseModel):
     is_editable: bool
     is_manual: bool
     amount: str
+    withdrawn: float
+    deposited: float
 
 
 class CategoryTotal(BaseModel):
@@ -82,3 +84,30 @@ class CategoryResult(BaseModel):
     status: str
     category: str
     is_manual: bool
+
+
+class Category(BaseModel):
+    id: int
+    name: str
+    keywords: list[str]
+
+
+class CategoryInput(BaseModel):
+    id: int | None = None  # None for a new category
+    name: str
+    keywords: list[str] = []
+
+
+class DeletedCategory(BaseModel):
+    id: int
+    move_to: str | None = None  # where its transactions go; None makes them uncategorised
+
+
+class CategoriesSaved(BaseModel):
+    categories: list[Category]
+    updated: int  # transactions that changed category when sorted again
+
+
+class CategoriesUpdate(BaseModel):
+    categories: list[CategoryInput]  # the whole list, in order
+    deleted: list[DeletedCategory] = []

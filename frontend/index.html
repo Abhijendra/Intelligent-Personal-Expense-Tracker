@@ -2,14 +2,16 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="icon" type="image/png" href="/src/assets/expenses.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Import your bank statement and see where your money goes." />
+    <meta name="theme-color" content="#f8f8f6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111312" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href="/src/assets/favicon.svg" />
+    <script>
+      // Runs before the first paint, so a saved theme never flashes. See hooks/useTheme.ts
+      const theme = localStorage.getItem('spendly-theme')
+      if (theme) document.documentElement.dataset.theme = theme
+    </script>
   </head>
   <body>
     <div id="root"></div>

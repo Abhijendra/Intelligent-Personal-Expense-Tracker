@@ -46,11 +46,29 @@ def test_schema():
 
 
 def _empty_tables():
-    from app.db.db import get_db
+    """No transactions or uploads, and every user back to the category template."""
+    from app.db.db import add_missing_categories, get_db
 
     with get_db() as conn:
         conn.execute("DELETE FROM transactions")
         conn.execute("DELETE FROM uploads")
+        conn.execute("DELETE FROM categories")
+        add_missing_categories(conn)
+
+
+def make_user(email) -> int:
+    """The id of the user with this email, created if missing."""
+    from app.db.db import get_user_by_email
+    from app.services.users import register
+
+    if get_user_by_email(email) is None:
+        register(TEST_USER_NAME, email, TEST_USER_PASSWORD)
+    return get_user_by_email(email)["id"]
+
+
+def owner_id() -> int:
+    """The signed-in test user, who is also the DEV_USER_EMAIL account."""
+    return make_user(TEST_USER_EMAIL)
 
 
 @pytest.fixture
@@ -59,6 +77,7 @@ def db():
     from app.db.db import init_db
 
     init_db()
+    make_user(TEST_USER_EMAIL)
     _empty_tables()
 
 
@@ -86,7 +105,7 @@ def no_llm(monkeypatch):
     import app.api.transactions as transactions
 
     calls = []
-    monkeypatch.setattr(transactions, "categorise_transactions", lambda ids: calls.append(list(ids)))
+    monkeypatch.setattr(transactions, "categorise_transactions", lambda user_id, ids: calls.append(list(ids)))
     return calls
 
 

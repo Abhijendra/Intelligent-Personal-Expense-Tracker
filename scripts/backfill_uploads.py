@@ -8,17 +8,18 @@ Adds one `uploads` row per file and links existing transactions to it. It never
 adds or deletes transactions, and the files are only read. The upload time is the
 file's last-modified time. Files are handled oldest first, so a transaction found
 in several files is linked to the oldest one. Running it again skips saved files.
+Everything belongs to the DEV_USER_EMAIL account; other users' rows are left alone.
 """
 import argparse
 from datetime import datetime, timezone
 from pathlib import Path
 
 from app.core.config import BASE_DIR
-from app.db.db import close_pool, get_db, init_db
+from app.db.db import close_pool, get_db, get_owner_id, init_db
 from app.services.excel_parser import parse_file
 
 # The columns that identify a transaction, as in the table's UNIQUE constraint
-SAME_TRANSACTION = ("date = %s AND beneficiary = %s AND txn_note = %s "
+SAME_TRANSACTION = ("user_id = %s AND date = %s AND beneficiary = %s AND txn_note = %s "
                     "AND withdraw_amount = %s::numeric(14, 2) AND deposit_amount = %s::numeric(14, 2) "
                     "AND occurrence = %s")
 
@@ -29,18 +30,18 @@ def excel_files(folder: Path) -> list[Path]:
     return sorted(paths, key=lambda p: (p.stat().st_mtime, p.name))
 
 
-def link_file(conn, path: Path, uploaded_at: datetime) -> dict:
+def link_file(conn, user_id: int, path: Path, uploaded_at: datetime) -> dict:
     """Record one file and link its transactions. Raises ValueError if it can't be read."""
     rows = parse_file(path)
     upload_id = conn.execute(
-        "INSERT INTO uploads (filename, uploaded_at) VALUES (%s, %s) RETURNING id",
-        (path.name, uploaded_at),
+        "INSERT INTO uploads (user_id, filename, uploaded_at) VALUES (%s, %s, %s) RETURNING id",
+        (user_id, path.name, uploaded_at),
     ).fetchone()["id"]
 
     imported = duplicates = missing = 0
     for r in rows:
-        key = (r["date"], r["beneficiary"], r["txn_note"] or "", r["withdraw_amount"], r["deposit_amount"],
-               r["occurrence"])
+        key = (user_id, r["date"], r["beneficiary"], r["txn_note"] or "", r["withdraw_amount"],
+               r["deposit_amount"], r["occurrence"])
         linked = conn.execute(
             f"UPDATE transactions SET upload_id = %s WHERE upload_id IS NULL AND {SAME_TRANSACTION}",
             (upload_id, *key),
@@ -62,20 +63,22 @@ def backfill(folder: Path, save: bool = False) -> dict:
     init_db()  # make sure the table has the latest columns
     files = []
     with get_db() as conn, conn.transaction(force_rollback=not save):
+        user_id = get_owner_id(conn)
         for path in excel_files(folder):
             uploaded_at = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
             result = {"name": path.name, "uploaded_at": uploaded_at}
             files.append(result)
-            if conn.execute("SELECT 1 FROM uploads WHERE filename = %s AND uploaded_at = %s",
-                            (path.name, uploaded_at)).fetchone():
+            if conn.execute("SELECT 1 FROM uploads WHERE user_id = %s AND filename = %s AND uploaded_at = %s",
+                            (user_id, path.name, uploaded_at)).fetchone():
                 result["note"] = "already recorded, skipped"
                 continue
             try:
-                result.update(link_file(conn, path, uploaded_at))
+                result.update(link_file(conn, user_id, path, uploaded_at))
             except ValueError as e:
                 result["note"] = f"unreadable, skipped: {e}"
         unlinked = conn.execute(
-            "SELECT COUNT(*) AS n FROM transactions WHERE upload_id IS NULL").fetchone()["n"]
+            "SELECT COUNT(*) AS n FROM transactions WHERE user_id = %s AND upload_id IS NULL",
+            (user_id,)).fetchone()["n"]
     return {"files": files, "unlinked": unlinked}
 
 

@@ -6,7 +6,7 @@ import pytest
 from app.db.db import get_db, insert_transactions, list_uploads
 from app.services.excel_parser import parse_file
 from scripts.backfill_uploads import backfill, find_duplicates, print_duplicates
-from tests.conftest import make_statement_xlsx
+from tests.conftest import make_statement_xlsx, owner_id
 
 DINNER = ("2026-04-01", "UPI-ZOMATO@okaxis-dinner", 250.1, None)
 SALARY = ("2026-04-02", "SALARY CREDIT", None, 5000.0)
@@ -22,7 +22,7 @@ def folder(db, tmp_path):
         path = tmp_path / name
         path.write_bytes(make_statement_xlsx(rows))
         os.utime(path, (mtime, mtime))
-        insert_transactions(parse_file(path))
+        insert_transactions(owner_id(), parse_file(path))
     return tmp_path
 
 
@@ -38,13 +38,13 @@ def test_preview_saves_nothing(folder):
     assert [(f["name"], f["imported"], f["duplicates"], f["missing"]) for f in report["files"]] == [
         ("z_april.xlsx", 2, 0, 0), ("a_may.xlsx", 1, 1, 0)]
     assert report["unlinked"] == 0
-    assert list_uploads() == []
+    assert list_uploads(owner_id()) == []
     assert set(_links().values()) == {None}
 
 
 def test_save_records_files_and_links_transactions(folder):
     backfill(folder, save=True)
-    assert [(u["filename"], u["rows_inserted"], u["rows_skipped"]) for u in list_uploads()] == [
+    assert [(u["filename"], u["rows_inserted"], u["rows_skipped"]) for u in list_uploads(owner_id())] == [
         ("a_may.xlsx", 1, 1), ("z_april.xlsx", 2, 0)]
     expected = {"dinner": "z_april.xlsx", "SALARY CREDIT": "z_april.xlsx", "lunch": "a_may.xlsx"}
     assert _links() == expected
@@ -52,7 +52,7 @@ def test_save_records_files_and_links_transactions(folder):
     # A second run changes nothing
     report = backfill(folder, save=True)
     assert all("already recorded" in f["note"] for f in report["files"])
-    assert len(list_uploads()) == 2
+    assert len(list_uploads(owner_id())) == 2
     assert _links() == expected
 
 
@@ -62,7 +62,7 @@ def test_reports_unreadable_files_and_missing_rows(folder):
     files = {f["name"]: f for f in backfill(folder, save=True)["files"]}
     assert "unreadable" in files["bad.xlsx"]["note"]
     assert files["extra.xlsx"]["missing"] == 1
-    assert "bad.xlsx" not in [u["filename"] for u in list_uploads()]
+    assert "bad.xlsx" not in [u["filename"] for u in list_uploads(owner_id())]
     assert len(_links()) == 3  # no transactions were added
 
 

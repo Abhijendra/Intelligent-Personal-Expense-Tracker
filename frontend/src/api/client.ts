@@ -1,5 +1,5 @@
 // Every call to the backend goes through this file.
-import type { CategoryResult, Dashboard, UploadResult, User } from './types'
+import type { CategoriesSaved, CategoriesUpdate, Category, CategoryResult, Dashboard, UploadResult, User } from './types'
 
 const GENERIC_ERROR = 'Something went wrong. Please try again.'
 
@@ -38,13 +38,15 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return response.status === 204 ? (undefined as T) : response.json()
 }
 
-function post<T>(path: string, body?: unknown): Promise<T> {
+function send<T>(method: 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
   return request<T>(path, {
-    method: 'POST',
+    method,
     headers: { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
 }
+
+const post = <T>(path: string, body?: unknown) => send<T>('POST', path, body)
 
 export const getMe = () => request<User>('/me')
 
@@ -52,15 +54,16 @@ export const login = (email: string, password: string) => post<User>('/login', {
 
 export const logout = () => post<void>('/logout')
 
-export function getDashboard(startDate: string, endDate: string, signal: AbortSignal) {
-  const params = new URLSearchParams({ start_date: startDate, end_date: endDate })
-  return request<Dashboard>(`/dashboard?${params}`, { signal })
-}
+export const getDashboard = (signal: AbortSignal) => request<Dashboard>('/dashboard', { signal })
 
 export const refreshCategories = () => post<{ status: string; updated: number }>('/refresh-categories')
 
 export const setTransactionCategory = (id: number, category: string) =>
   post<CategoryResult>(`/transactions/${id}/category`, { category })
+
+export const getCategories = () => request<Category[]>('/categories')
+
+export const saveCategories = (update: CategoriesUpdate) => send<CategoriesSaved>('PUT', '/categories', update)
 
 /** Uses XMLHttpRequest because fetch cannot report upload progress. */
 export function uploadStatement(file: File, onProgress: (percent: number) => void) {

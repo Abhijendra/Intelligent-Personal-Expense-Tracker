@@ -12,6 +12,8 @@ from tests.test_routes import _insert_one, _txn_row, count_transactions, seed_tr
     ("post", "/api/upload"),
     ("post", "/api/refresh-categories"),
     ("post", "/api/transactions/1/category"),
+    ("get", "/api/categories"),
+    ("put", "/api/categories"),
 ])
 def test_requires_login(client, method, path):
     kwargs = {"json": {"category": "food"}} if path.endswith("/category") else {}
@@ -70,6 +72,8 @@ def test_only_withdrawals_are_editable(logged_in):
     _insert_one(withdraw=0.0, deposit=50.0, category=None, note="refund")
     rows = logged_in.get("/api/dashboard").json()["transactions"]
     assert {t["txn_note"]: t["is_editable"] for t in rows} == {"spend": True, "refund": False}
+    # Exactly one of the two amounts is set: money out or money in
+    assert all((t["withdrawn"] > 0) != (t["deposited"] > 0) for t in rows)
 
 
 def test_upload_then_duplicate(logged_in, no_llm):
@@ -112,7 +116,7 @@ def test_set_category_and_reset(logged_in):
 def test_refresh_categories(logged_in, monkeypatch):
     import app.api.transactions as transactions
 
-    monkeypatch.setattr(transactions, "recategorise_all_transactions", lambda: 7)
+    monkeypatch.setattr(transactions, "recategorise_all_transactions", lambda user_id: 7)
     assert logged_in.post("/api/refresh-categories").json() == {"status": "ok", "updated": 7}
 
 

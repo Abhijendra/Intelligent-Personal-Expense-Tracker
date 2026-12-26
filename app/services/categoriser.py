@@ -1,15 +1,15 @@
-import json
 import logging
 import re
 from openai import OpenAI
 from app.core.config import settings
-from app.db.db import get_db, update_transaction_category
+from app.db.db import get_db, list_categories, update_transaction_category
 
 logger = logging.getLogger("categoriser")
 
-CATEGORIES_PATH = settings.CATEGORIES_PATH
-
 MISC_CATEGORY = "Miscellaneous"
+
+# Keywords up to this length only match whole words: "RD" must not match "CARD"
+SHORT_KEYWORD = 3
 
 MERCHANT_KEYWORDS = {
     "cafe", "store", "mart", "hotel", "services", "shop", "foods",
@@ -30,40 +30,54 @@ def is_likely_person(beneficiary: str) -> bool:
     return len(words) >= 2
 
 
-def _load_categories() -> dict[str, list[str]]:
-    with open(CATEGORIES_PATH) as f:
-        return json.load(f)
+def _load_categories(user_id: int) -> dict[str, list[str]]:
+    """The user's categories in order: name → keywords."""
+    return {c["name"]: c["keywords"] for c in list_categories(user_id)}
 
 
-def get_category_names() -> list[str]:
-    """Categories a user may pick manually: those in categories.json plus Miscellaneous."""
-    return list(_load_categories().keys()) + [MISC_CATEGORY]
+def get_category_names(user_id: int) -> list[str]:
+    """Categories the user may pick manually: their own plus Miscellaneous."""
+    return [*_load_categories(user_id), MISC_CATEGORY]
+
+
+def keyword_matches(keyword: str, text: str) -> bool:
+    """Same rule as frontend/src/lib/keywords.ts: change both together."""
+    keyword, text = keyword.lower(), text.lower()
+    if len(keyword) > SHORT_KEYWORD:
+        return keyword in text
+    # No letter just before or after it, except a plural "s"
+    letter = r"[^\W\d_]"
+    return re.search(rf"(?<!{letter}){re.escape(keyword)}s?(?!{letter})", text) is not None
 
 
 def _match_keyword(text: str, categories: dict) -> str | None:
     if not text:
         return None
-    text_lower = text.lower()
     for category, keywords in categories.items():
-        for keyword in keywords:
-            if keyword.lower() in text_lower:
-                return category
+        if any(keyword_matches(keyword, text) for keyword in keywords):
+            return category
     return None
 
 
-def llm_categorise_transactions(txn_ids: list[int]) -> None:
+def _find_category(txn: dict, categories: dict) -> str | None:
+    return _match_keyword(txn["txn_note"], categories) or _match_keyword(txn["beneficiary"], categories)
+
+
+def llm_categorise_transactions(user_id: int, txn_ids: list[int]) -> None:
     if not txn_ids:
         return
 
-    categories = _load_categories()
+    categories = _load_categories(user_id)
     allowed = list(categories.keys())
     allowed_lower = {c.lower(): c for c in allowed}
+    category_lines = "\n".join(f"- {c}" for c in allowed)
 
     with get_db() as conn:
         rows = conn.execute(
             "SELECT id, txn_note, beneficiary, withdraw_amount FROM transactions "
-            "WHERE id = ANY(%s) AND category IS NULL AND withdraw_amount > 0 ORDER BY id",
-            (txn_ids,),
+            "WHERE user_id = %s AND id = ANY(%s) AND category IS NULL AND withdraw_amount > 0 "
+            "ORDER BY id",
+            (user_id, txn_ids),
         ).fetchall()
 
     if not rows:
@@ -81,7 +95,7 @@ def llm_categorise_transactions(txn_ids: list[int]) -> None:
         prompt = (
             "You are a transaction categorization assistant.\n\n"
 
-            f"Available categories: {', '.join(allowed)}\n\n"
+            f"Available categories, one per line:\n{category_lines}\n\n"
 
             "RULE — return \"SKIP\" ONLY when ALL of the following are strictly true:\n"
             "  1. Transaction Note is EXACTLY \"PAYMENT FROM PHONE\" (no other variation counts)\n"
@@ -100,7 +114,7 @@ def llm_categorise_transactions(txn_ids: list[int]) -> None:
             "  Note: \"PAY\"                   |  Beneficiary: \"RIOZSTORE-EASEBUZZ\"    → shopping\n"
             "  Note: \"COCA COLA\"             |  Beneficiary: \"ANKIT PRASHANT THAKU-Q087497859\" -> food\n"
 
-            "Return exactly one word: a category name from the list OR \"SKIP\".\n"
+            "Return exactly one category name, written as in the list, OR \"SKIP\".\n"
             "No explanation. No punctuation. No extra text.\n\n"
 
             f"Transaction Note: \"{row['txn_note']}\"\n"
@@ -139,51 +153,61 @@ def llm_categorise_transactions(txn_ids: list[int]) -> None:
             if canonical is None:
                 continue
 
-            update_transaction_category(row["id"], canonical, source="llm")
+            update_transaction_category(user_id, row["id"], canonical, source="llm")
         except Exception as e:
             logger.error("LLM categorization failed for txn %s: %s", row["id"], e)
 
 
-def recategorise_all_transactions() -> int:
-    categories = _load_categories()
+def recategorise_all_transactions(user_id: int) -> int:
+    """Re-run keyword matching on the user's rows, except ones set manually.
+
+    Rows sorted by a keyword that no longer matches become uncategorised.
+    Returns how many rows changed category.
+    """
+    categories = _load_categories(user_id)
+    changes, moved = [], 0
     with get_db() as conn:
         # IS DISTINCT FROM also matches rows where category_source is NULL
         rows = conn.execute(
-            "SELECT id, txn_note, beneficiary FROM transactions "
-            "WHERE withdraw_amount > 0 AND category_source IS DISTINCT FROM 'manual'"
+            "SELECT id, txn_note, beneficiary, category, category_source FROM transactions "
+            "WHERE user_id = %s AND withdraw_amount > 0 "
+            "AND category_source IS DISTINCT FROM 'manual'",
+            (user_id,),
         ).fetchall()
-
-    updated = 0
-    for row in rows:
-        category = (
-            _match_keyword(row["txn_note"], categories)
-            or _match_keyword(row["beneficiary"], categories)
+        for row in rows:
+            category = _find_category(row, categories)
+            is_old = row["category_source"] is None  # saved before sources were recorded
+            if category and (category != row["category"] or is_old):
+                changes.append((category, "keyword", row["id"]))
+                moved += category != row["category"]
+            elif category is None and row["category_source"] == "keyword":
+                changes.append((None, None, row["id"]))
+                moved += 1
+        # Checked again here, in case the user has just set one of them manually
+        conn.cursor().executemany(
+            "UPDATE transactions SET category = %s, category_source = %s "
+            "WHERE id = %s AND category_source IS DISTINCT FROM 'manual'",
+            changes,
         )
-        if category:
-            update_transaction_category(row["id"], category)
-            updated += 1
-    return updated
+    return moved
 
 
-def categorise_transactions(txn_ids: list[int]) -> None:
+def categorise_transactions(user_id: int, txn_ids: list[int]) -> None:
     if not txn_ids:
         return
-    categories = _load_categories()
+    categories = _load_categories(user_id)
     with get_db() as conn:
         rows = conn.execute(
             "SELECT id, txn_note, beneficiary, withdraw_amount "
-            "FROM transactions WHERE id = ANY(%s)",
-            (txn_ids,),
+            "FROM transactions WHERE user_id = %s AND id = ANY(%s)",
+            (user_id, txn_ids),
         ).fetchall()
 
     for row in rows:
         if row["withdraw_amount"] == 0:
             continue
-        category = (
-            _match_keyword(row["txn_note"], categories)
-            or _match_keyword(row["beneficiary"], categories)
-        )
+        category = _find_category(row, categories)
         if category:
-            update_transaction_category(row["id"], category)
+            update_transaction_category(user_id, row["id"], category)
 
-    llm_categorise_transactions(txn_ids)
+    llm_categorise_transactions(user_id, txn_ids)

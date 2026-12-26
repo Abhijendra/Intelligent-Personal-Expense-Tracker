@@ -15,49 +15,49 @@ def get_user_profile(user_id: int) -> dict | None:
     }
 
 
-def get_spending_report(start_date: str = "", end_date: str = "") -> dict:
-    """Summary stats, transaction list and category breakdown for an optional date range."""
-    clauses, date_params = [], []
+def get_spending_report(user_id: int, start_date: str = "", end_date: str = "") -> dict:
+    """One user's stats, transactions and category breakdown for an optional date range."""
+    clauses, params = ["user_id = %s"], [user_id]
     if start_date:
         clauses.append("date >= %s")
-        date_params.append(start_date)
+        params.append(start_date)
     if end_date:
         clauses.append("date <= %s")
-        date_params.append(end_date)
-    date_filter = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        params.append(end_date)
+    where = "WHERE " + " AND ".join(clauses)
     cat_where = "WHERE " + " AND ".join(clauses + ["category != ''", "category IS NOT NULL"])
     misc_where = "WHERE " + " AND ".join(clauses + ["withdraw_amount > 0"])
 
     with get_db() as conn:
         row = conn.execute(
-            f"SELECT SUM(withdraw_amount) AS total, COUNT(*) AS cnt FROM transactions {date_filter}",
-            date_params,
+            f"SELECT SUM(withdraw_amount) AS total, COUNT(*) AS cnt FROM transactions {where}",
+            params,
         ).fetchone()
 
         top_row = conn.execute(
             f"SELECT category FROM transactions {cat_where} "
             "GROUP BY category ORDER BY SUM(withdraw_amount) DESC, category LIMIT 1",
-            date_params,
+            params,
         ).fetchone()
 
         # id breaks ties: without it Postgres may reorder same-day rows after an update
         txn_rows = conn.execute(
-            f"SELECT id, date, beneficiary, txn_note, category, category_source, withdraw_amount "
-            f"FROM transactions {date_filter} ORDER BY date DESC, id",
-            date_params,
+            f"SELECT id, date, beneficiary, txn_note, category, category_source, withdraw_amount, deposit_amount "
+            f"FROM transactions {where} ORDER BY date DESC, id",
+            params,
         ).fetchall()
 
         cat_rows = conn.execute(
             f"SELECT COALESCE(category, 'Miscellaneous') AS name, "
             f"SUM(withdraw_amount) AS total "
             f"FROM transactions {misc_where} GROUP BY name ORDER BY total DESC, name",
-            date_params,
+            params,
         ).fetchall()
 
         monthly_rows = conn.execute(
             f"SELECT substr(date, 1, 7) AS month, SUM(withdraw_amount) AS total "
             f"FROM transactions {misc_where} GROUP BY month ORDER BY month",
-            date_params,
+            params,
         ).fetchall()
 
     stats = {
@@ -76,6 +76,8 @@ def get_spending_report(start_date: str = "", end_date: str = "") -> dict:
             "is_editable":   r["withdraw_amount"] > 0,
             "is_manual":     r["category_source"] == "manual",
             "amount":        f"₹{r['withdraw_amount']:,.2f}",
+            "withdrawn":     float(r["withdraw_amount"]),
+            "deposited":     float(r["deposit_amount"]),
         }
         for r in txn_rows
     ]

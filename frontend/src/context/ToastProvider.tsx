@@ -1,3 +1,4 @@
+import { CircleAlert, CircleCheck, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ToastContext, type ShowToast, type ToastKind } from './toast'
 
@@ -22,9 +23,10 @@ function Toast({ toast, onRemove }: { toast: ToastItem; onRemove: (id: number) =
 
   return (
     <div className={`flash flash--${toast.kind}${hiding ? ' is-hiding' : ''}`} role="status">
+      {toast.kind === 'error' ? <CircleAlert size={18} aria-hidden /> : <CircleCheck size={18} aria-hidden />}
       <span>{toast.message}</span>
       <button type="button" className="flash-close" aria-label="Dismiss" onClick={() => setHiding(true)}>
-        &times;
+        <X size={16} aria-hidden />
       </button>
     </div>
   )
