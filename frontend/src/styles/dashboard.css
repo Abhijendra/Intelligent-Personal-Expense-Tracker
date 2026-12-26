@@ -109,7 +109,9 @@
 .notice-action svg { transition: transform 0.15s; }
 .notice:hover .notice-action svg { transform: translateX(3px); }
 
-.columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 20px; }
+.columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+/* With every category open, the other card keeps its own height */
+.columns:has(.category-more[aria-expanded='true']) { align-items: start; }
 .card-header { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px 8px; }
 .card-empty { padding: 8px 24px 24px; color: var(--ink-soft); }
 
@@ -119,6 +121,10 @@
 .category small { display: block; color: var(--ink-soft); font-size: 0.8125rem; font-weight: 400; }
 .category-name { font-weight: 500; }
 .category-total { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.category-more { width: 100%; min-height: 62px; text-align: left; }
+.category-more .category-icon { background: var(--hover); color: var(--ink-soft); }
+.category-more .category-icon svg { transition: transform 0.15s; }
+.category-more[aria-expanded='true'] svg { transform: rotate(180deg); }
 .category-track { grid-column: 2 / -1; height: 4px; margin-top: 6px; background: var(--border); border-radius: 4px; overflow: hidden; }
 .category-track span { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
 

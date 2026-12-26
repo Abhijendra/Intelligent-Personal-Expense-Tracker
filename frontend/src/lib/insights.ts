@@ -64,6 +64,18 @@ export const byCategory = (transactions: Transaction[]) =>
     (a, b) => SHOWN_LAST.indexOf(a.name) - SHOWN_LAST.indexOf(b.name),
   )
 
+const LIST_ROWS = 7 // rows in the overview's category list, counting the "more" row
+
+/** The categories to show first, and the smaller ones behind the "more" row. */
+export function splitCategories(categories: Group[]): { top: Group[]; rest: Group[] } {
+  if (categories.length <= LIST_ROWS) return { top: categories, rest: [] }
+  // Uncategorised always stays visible: it needs the user's attention
+  const uncategorised = categories.filter((c) => c.name === UNCATEGORISED)
+  const others = categories.filter((c) => c.name !== UNCATEGORISED)
+  const count = LIST_ROWS - 1 - uncategorised.length
+  return { top: [...others.slice(0, count), ...uncategorised], rest: others.slice(count) }
+}
+
 export const byPayee = (transactions: Transaction[]) => groupSpending(transactions, (t) => t.beneficiary)
 
 export interface Bucket {

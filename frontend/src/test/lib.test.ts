@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import type { Transaction } from '../api/types'
 import { monthRange, previousRange, rangeLabel } from '../lib/dates'
 import { categoryLabel, formatMoneyShort, payeeName } from '../lib/format'
-import { byCategory, covers, dailyAverage, niceMax, timeline } from '../lib/insights'
+import { byCategory, covers, dailyAverage, niceMax, splitCategories, timeline } from '../lib/insights'
 
 let nextId = 1
 const spend = (date: string, withdrawn: number, category = 'food'): Transaction => ({
@@ -92,4 +92,12 @@ test.each([
   ['a.b', 'axb', false],
 ])('keyword %s in %s: %s', (keyword, text, expected) => {
   expect(keywordMatches(keyword, text)).toBe(expected)
+})
+
+test('small categories go behind the "more" row, but Uncategorised never does', () => {
+  const groups = (...names: string[]) => names.map((name) => ({ name, total: 1, count: 1, share: 0 }))
+  const names = ({ top, rest }: ReturnType<typeof splitCategories>) => [top, rest].map((g) => g.map((c) => c.name).join(''))
+  expect(names(splitCategories(groups(...'abcdefg')))).toEqual(['abcdefg', ''])
+  expect(names(splitCategories(groups(...'abcdefgh')))).toEqual(['abcdef', 'gh'])
+  expect(names(splitCategories(groups(...'abcdefg', 'Uncategorised')))).toEqual(['abcdeUncategorised', 'fg'])
 })

@@ -52,8 +52,8 @@ export default function Overview() {
   const categories = byCategory(transactions)
   const payees = byPayee(transactions)
   const { unit, buckets } = timeline(transactions, range)
-  // Keeps the two lists at the bottom about the same height
-  const recent = transactions.slice(0, Math.min(Math.max(categories.length, 6), 10))
+  // Keeps the two lists at the bottom about the same height: 8 of these rows are as tall as 7 categories
+  const recent = transactions.slice(0, Math.min(Math.max(categories.length + 1, 6), 8))
   const toReview = transactions.filter(needsCategory)
 
   const before = previousRange(range)

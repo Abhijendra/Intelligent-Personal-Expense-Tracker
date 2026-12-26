@@ -285,3 +285,17 @@ test.each([
   await userEvent.click(await screen.findByRole('button', { name: 'Update categories' }))
   expect(await screen.findByText(message)).toBeVisible()
 })
+
+test('the overview shows the biggest categories and opens the rest on request', async () => {
+  const transactions = Array.from({ length: 9 }, (_, i) => ({
+    ...DASHBOARD.transactions[0], id: i + 1, category: `group ${i + 1}`, withdrawn: 900 - i * 100,
+  }))
+  replies['/api/dashboard'] = { body: { ...DASHBOARD, transactions } }
+  openPage('/overview')
+  const more = await screen.findByRole('button', { name: /3 more categories.*₹600/ })
+  expect(screen.queryByRole('link', { name: /Group 9/ })).toBeNull()
+  await userEvent.click(more)
+  expect(screen.getByRole('link', { name: /Group 9/ })).toBeVisible()
+  await userEvent.click(screen.getByRole('button', { name: 'Show less' }))
+  expect(screen.queryByRole('link', { name: /Group 9/ })).toBeNull()
+})
