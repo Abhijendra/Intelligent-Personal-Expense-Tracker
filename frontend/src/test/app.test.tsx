@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { CategoriesUpdate, Dashboard } from '../api/types'
@@ -298,4 +298,22 @@ test('the overview shows the biggest categories and opens the rest on request', 
   expect(screen.getByRole('link', { name: /Group 9/ })).toBeVisible()
   await userEvent.click(screen.getByRole('button', { name: 'Show less' }))
   expect(screen.queryByRole('link', { name: /Group 9/ })).toBeNull()
+})
+
+test('the left pane collapses with its button or Ctrl + B, and stays that way', async () => {
+  localStorage.removeItem('spendly-sidebar')
+  openPage('/overview')
+  const toggle = await screen.findByRole('button', { name: 'Side menu' })
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+
+  await userEvent.click(toggle)
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(localStorage.getItem('spendly-sidebar')).toBe('collapsed')
+  expect(screen.getByRole('link', { name: 'Transactions' })).toBeInTheDocument()
+
+  cleanup()
+  openPage('/overview')
+  expect(await screen.findByRole('button', { name: 'Side menu' })).toHaveAttribute('aria-expanded', 'false')
+  await userEvent.keyboard('{Control>}b{/Control}')
+  expect(screen.getByRole('button', { name: 'Side menu' })).toHaveAttribute('aria-expanded', 'true')
 })

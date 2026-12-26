@@ -26,7 +26,7 @@ export default function AccountMenu() {
   if (!user) return null
 
   return (
-    <div className="account" ref={ref}>
+    <div className="account" ref={ref} data-tip={user.name}>
       <button
         type="button"
         className="account-button"

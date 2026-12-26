@@ -1,4 +1,4 @@
-import { FileUp, LayoutDashboard, ReceiptText, Tags } from 'lucide-react'
+import { FileUp, LayoutDashboard, PanelLeftClose, PanelLeftOpen, ReceiptText, Tags } from 'lucide-react'
 import { useEffect } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import type { Shell } from '../context/shell'
@@ -6,6 +6,7 @@ import { useCategoryDrafts } from '../hooks/useCategoryDrafts'
 import { useCategoryEditor } from '../hooks/useCategoryEditor'
 import { useDashboard } from '../hooks/useDashboard'
 import { linkTo, usePeriod } from '../hooks/usePeriod'
+import { useSidebar } from '../hooks/useSidebar'
 import AccountMenu from './AccountMenu'
 import Brand from './Brand'
 
@@ -34,6 +35,7 @@ function Skeleton() {
 export default function AppShell() {
   const { pathname } = useLocation()
   const { range } = usePeriod()
+  const { collapsed, toggle } = useSidebar()
   const { data, failed, reload, applyCategory } = useDashboard()
   // Unsaved changes are kept here, not on their pages, so visiting another page doesn't lose them
   const categoryDrafts = useCategoryDrafts(applyCategory)
@@ -47,17 +49,28 @@ export default function AppShell() {
   }, [pathname])
 
   return (
-    <div className="shell">
+    <div className={`shell${collapsed ? ' is-collapsed' : ''}`}>
       <a className="skip-link" href="#content">
         Skip to content
       </a>
       <header className="sidebar">
         <Brand to="/overview" />
+        <button
+          type="button"
+          className="sidebar-toggle"
+          aria-label="Side menu"
+          aria-expanded={!collapsed}
+          aria-keyshortcuts="Control+B Meta+B"
+          data-tip={`${collapsed ? 'Expand' : 'Collapse'} (Ctrl + B)`}
+          onClick={toggle}
+        >
+          {collapsed ? <PanelLeftOpen size={18} aria-hidden /> : <PanelLeftClose size={18} aria-hidden />}
+        </button>
         <nav className="nav" aria-label="Main">
           {PAGES.map(({ path, label, Icon }) => (
-            <NavLink key={path} to={linkTo(path, range)} className="nav-item">
+            <NavLink key={path} to={linkTo(path, range)} className="nav-item" data-tip={label}>
               <Icon size={18} aria-hidden />
-              {label}
+              <span className="nav-label">{label}</span>
             </NavLink>
           ))}
         </nav>

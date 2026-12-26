@@ -97,7 +97,7 @@ frontend/                     # React 19 + Vite + TypeScript
     lib/                      # plain functions: dates.ts (periods), format.ts (₹, names), insights.ts (all dashboard figures), keywords.ts (keyword matching), tones.ts (category colours)
     api/client.ts, types.ts   # every backend call; response types
     context/                  # signed-in user (useAuth), toasts (useToast), loaded data (useShell)
-    hooks/                    # useDashboard (loads data once), usePeriod (period in the URL), useCategoryDrafts, useCategoryEditor (unsaved changes), useTheme, useDismiss
+    hooks/                    # useDashboard (loads data once), usePeriod (period in the URL), useCategoryDrafts, useCategoryEditor (unsaved changes), useTheme, useSidebar (left pane collapsed or not, Ctrl + B), useDismiss
     components/               # AppShell (sidebar / phone tab bar), AccountMenu, Brand, ProtectedRoute, SaveBar, dashboard/*
     pages/                    # Landing, Login, Overview, Transactions, Categories, Statements, NotFound
     styles/                   # style.css (design tokens, shared parts), dashboard.css (signed-in pages), landing.css

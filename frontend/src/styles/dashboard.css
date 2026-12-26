@@ -2,14 +2,22 @@
 
 /* ---------- Frame: sidebar + content ---------- */
 
-.shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100dvh; }
+.shell {
+  display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100dvh;
+  transition: grid-template-columns 0.2s ease;
+}
 
 .sidebar {
   position: sticky; top: 0; z-index: 20; height: 100dvh; padding: 20px 12px 12px;
   display: flex; flex-direction: column; border-right: 1px solid var(--border);
 }
-.sidebar .brand { padding: 4px 12px; }
-.nav { display: grid; gap: 2px; margin-top: 28px; }
+.sidebar .brand { align-self: start; padding: 4px 7px; }
+.sidebar-toggle {
+  position: absolute; top: 19px; right: 12px; display: grid; place-items: center; width: 42px; height: 38px;
+  border-radius: var(--radius-small); color: var(--ink-soft); transition: top 0.2s ease, background 0.15s, color 0.15s;
+}
+.sidebar-toggle:hover { background: var(--hover); color: var(--ink); }
+.nav { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin-top: 28px; transition: margin 0.2s ease; }
 .nav-item {
   display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 0 12px;
   border-radius: var(--radius-small); color: var(--ink-soft); font-weight: 500; transition: background 0.15s, color 0.15s;
@@ -17,9 +25,15 @@
 .nav-item:hover { background: var(--hover); color: var(--ink); }
 .nav-item.active { background: var(--accent-soft); color: var(--accent); }
 
+/* Collapsing hides these texts: they slide left and fade while the icons stay */
+.nav-label, .sidebar .brand-name, .account-name {
+  overflow: hidden; white-space: nowrap; transition: opacity 0.15s, transform 0.2s ease;
+}
+
 .account { position: relative; margin-top: auto; }
 .account-button {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border-radius: 12px; text-align: left;
+  transition: padding 0.2s ease;
 }
 .account-button:hover { background: var(--hover); }
 .account-button svg { color: var(--ink-soft); }
@@ -31,6 +45,27 @@
 .account-popover { bottom: calc(100% + 8px); left: 0; display: grid; gap: 8px; width: 290px; }
 .account-details { display: grid; padding: 6px 12px; overflow-wrap: anywhere; }
 .account-details span { color: var(--ink-soft); font-size: 0.875rem; }
+
+/* The narrow version with only icons. Phones have their own menu, so it's for wide screens */
+@media (min-width: 861px) {
+  .is-collapsed { grid-template-columns: 68px minmax(0, 1fr); }
+  .is-collapsed .sidebar-toggle { top: 64px; }
+  .is-collapsed .nav { margin-top: 56px; }
+  .is-collapsed :is(.nav-label, .brand-name, .account-name) { opacity: 0; transform: translateX(-12px); }
+  .is-collapsed .sidebar .brand { width: 42px; overflow: hidden; }
+  .is-collapsed .account-button { padding-inline: 4px; overflow: hidden; }
+
+  /* Names shown beside the icons */
+  .nav-item { position: relative; }
+  .is-collapsed [data-tip]::after, .sidebar-toggle::after {
+    content: attr(data-tip) / ''; position: absolute; top: 50%; left: calc(100% + 10px); padding: 6px 10px;
+    background: var(--ink); border-radius: 8px; color: var(--bg); font-size: 0.8125rem; font-weight: 500;
+    white-space: nowrap; pointer-events: none; opacity: 0; transform: translateY(-50%); transition: opacity 0.12s;
+  }
+  .is-collapsed [data-tip]:is(:hover, :focus-visible, :has(:focus-visible))::after,
+  .sidebar-toggle:is(:hover, :focus-visible)::after { opacity: 1; }
+  .is-collapsed .account:has([aria-expanded='true'])::after { display: none; }
+}
 
 .content { min-width: 0; outline: none; }
 .page { width: min(1120px, 100%); margin: 0 auto; padding: 32px 32px 64px; display: grid; gap: 20px; }
@@ -255,7 +290,8 @@
     height: auto; flex-direction: row; align-items: center; justify-content: space-between; padding: 8px 16px;
     background: var(--bg); border: 0; border-bottom: 1px solid var(--border);
   }
-  .sidebar .brand { padding: 0; }
+  .sidebar .brand { align-self: center; padding: 0; }
+  .sidebar-toggle { display: none; }
   .nav {
     position: fixed; z-index: 20; inset: auto 0 0; grid-template-columns: repeat(4, 1fr); gap: 0; margin: 0;
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--border);
