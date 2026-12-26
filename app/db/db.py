@@ -113,9 +113,11 @@ def init_db():
                 name     TEXT NOT NULL,
                 keywords TEXT[] NOT NULL DEFAULT '{}',
                 position INTEGER NOT NULL,
+                type     TEXT NOT NULL DEFAULT 'spending',
                 UNIQUE (user_id, name) DEFERRABLE INITIALLY DEFERRED
             )
         """)
+        _add_category_type(conn)
         add_missing_categories(conn)
 
 
@@ -158,6 +160,15 @@ def _add_user_id(conn) -> None:
             _replace_unique_rule(conn)
 
 
+def _add_category_type(conn) -> None:
+    """Upgrade a categories table created before categories could be investments."""
+    if _has_column(conn, "categories", "type"):
+        return
+    conn.execute("ALTER TABLE categories ADD COLUMN type TEXT NOT NULL DEFAULT 'spending'")
+    conn.execute("UPDATE categories SET type = 'investment' WHERE lower(name) = ANY(%s)",
+                 (list(INVESTMENT_NAMES),))
+
+
 def _replace_unique_rule(conn) -> None:
     old_rules = conn.execute(
         "SELECT conname FROM pg_constraint "
@@ -169,15 +180,26 @@ def _replace_unique_rule(conn) -> None:
     conn.execute(f"ALTER TABLE transactions ADD {UNIQUE_TRANSACTION}")
 
 
+# Categories with these names start as investments. The user can change that.
+INVESTMENT_NAMES = ("investments", "investment")
+
+
+def _default_type(name: str) -> str:
+    return "investment" if name.lower() in INVESTMENT_NAMES else "spending"
+
+
 def load_category_template() -> dict[str, list[str]]:
     """The categories every new user starts with: category name → keywords."""
     return json.loads(settings.CATEGORIES_PATH.read_text(encoding="utf-8"))
 
 
-def insert_categories(conn, user_id: int, categories: dict[str, list[str]]) -> None:
+def insert_categories(conn, user_id: int, categories: dict[str, list[str]],
+                      types: dict[str, str] | None = None) -> None:
+    """types: category name → "spending" or "investment", where it isn't the default."""
+    types = types or {}
     conn.cursor().executemany(
-        "INSERT INTO categories (user_id, name, keywords, position) VALUES (%s, %s, %s, %s)",
-        [(user_id, name, keywords, position)
+        "INSERT INTO categories (user_id, name, keywords, position, type) VALUES (%s, %s, %s, %s, %s)",
+        [(user_id, name, keywords, position, types.get(name, _default_type(name)))
          for position, (name, keywords) in enumerate(categories.items())],
     )
 
@@ -195,7 +217,7 @@ def list_categories(user_id: int) -> list[dict]:
     """The user's categories, in the order they are tried."""
     with get_db() as conn:
         return conn.execute(
-            "SELECT id, name, keywords FROM categories WHERE user_id = %s ORDER BY position, id",
+            "SELECT id, name, keywords, type FROM categories WHERE user_id = %s ORDER BY position, id",
             (user_id,),
         ).fetchall()
 
@@ -207,7 +229,7 @@ class CategoriesChanged(Exception):
 def save_categories(user_id: int, categories: list[dict], moves: dict[int, str | None]) -> None:
     """Replace the user's categories, and rename or move their transactions to match.
 
-    categories: id (None for a new one), name and keywords, in order.
+    categories: id (None for a new one), name, keywords and type, in order.
     moves: deleted category id → category its transactions go to (None: uncategorised).
     Together they must name every category the user has, else CategoriesChanged is raised.
     """
@@ -223,13 +245,14 @@ def save_categories(user_id: int, categories: list[dict], moves: dict[int, str |
         for position, c in enumerate(categories):
             if c["id"] is None:
                 conn.execute(
-                    "INSERT INTO categories (user_id, name, keywords, position) VALUES (%s, %s, %s, %s)",
-                    (user_id, c["name"], c["keywords"], position))
+                    "INSERT INTO categories (user_id, name, keywords, position, type) "
+                    "VALUES (%s, %s, %s, %s, %s)",
+                    (user_id, c["name"], c["keywords"], position, c["type"]))
             else:
                 conn.execute(
-                    "UPDATE categories SET name = %s, keywords = %s, position = %s "
+                    "UPDATE categories SET name = %s, keywords = %s, position = %s, type = %s "
                     "WHERE id = %s AND user_id = %s",
-                    (c["name"], c["keywords"], position, c["id"], user_id))
+                    (c["name"], c["keywords"], position, c["type"], c["id"], user_id))
 
         # (old name, new name, moved by the user?). One UPDATE for all of them, so that
         # swapping two names works.
@@ -330,8 +353,8 @@ def insert_transactions(user_id: int, rows, upload_id: int | None = None) -> dic
     return {"inserted": inserted, "skipped": skipped, "ids": ids}
 
 
-def update_transaction_category(user_id: int, txn_id: int, category: str,
-                                source: str = "keyword") -> bool:
+def update_transaction_category(user_id: int, txn_id: int, category: str | None,
+                                source: str | None = "keyword") -> bool:
     """Set a category and record who set it ('keyword', 'llm' or 'manual').
 
     Returns False when the user has no transaction with that id.

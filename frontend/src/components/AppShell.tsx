@@ -26,6 +26,7 @@ function Skeleton() {
         <div className="skeleton skeleton--tile" />
         <div className="skeleton skeleton--tile" />
         <div className="skeleton skeleton--tile" />
+        <div className="skeleton skeleton--tile" />
       </div>
     </div>
   )

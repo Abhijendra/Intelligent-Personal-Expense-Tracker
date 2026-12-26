@@ -53,6 +53,7 @@ export interface Dashboard {
   categories: CategoryTotal[]
   monthly: MonthTotal[]
   category_options: string[]
+  investment_categories: string[]
   uploads: Upload[]
 }
 
@@ -68,10 +69,14 @@ export interface CategoryResult {
   is_manual: boolean
 }
 
+/** Payments in an investment category are not counted as spending. */
+export type CategoryType = 'spending' | 'investment'
+
 export interface Category {
   id: number
   name: string
   keywords: string[]
+  type: CategoryType
 }
 
 export interface CategoriesSaved {
@@ -81,6 +86,6 @@ export interface CategoriesSaved {
 
 /** The whole list, in order. A new category has no id; `move_to: null` makes payments uncategorised. */
 export interface CategoriesUpdate {
-  categories: { id: number | null; name: string; keywords: string[] }[]
+  categories: { id: number | null; name: string; keywords: string[]; type: CategoryType }[]
   deleted: { id: number; move_to: string | null }[]
 }

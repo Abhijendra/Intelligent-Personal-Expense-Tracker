@@ -40,6 +40,11 @@ def get_category_names(user_id: int) -> list[str]:
     return [*_load_categories(user_id), MISC_CATEGORY]
 
 
+def get_investment_names(user_id: int) -> list[str]:
+    """The user's categories that count as investments, not spending."""
+    return [c["name"] for c in list_categories(user_id) if c["type"] == "investment"]
+
+
 def keyword_matches(keyword: str, text: str) -> bool:
     """Same rule as frontend/src/lib/keywords.ts: change both together."""
     keyword, text = keyword.lower(), text.lower()

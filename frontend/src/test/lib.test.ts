@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import type { Transaction } from '../api/types'
 import { monthRange, previousRange, rangeLabel } from '../lib/dates'
 import { categoryLabel, formatMoneyShort, payeeName } from '../lib/format'
-import { byCategory, covers, dailyAverage, niceMax, splitCategories, timeline } from '../lib/insights'
+import { averageSpending, byCategory, covers, niceMax, spentIn, splitCategories, splitInvestments, timeline } from '../lib/insights'
 import { categoryTone } from '../lib/tones'
 
 let nextId = 1
@@ -55,7 +55,16 @@ test('dates the parser could not read do not break the chart', () => {
 })
 
 test('the daily average ignores days that have not happened yet', () => {
-  expect(dailyAverage([spend('2026-12-02', 100)], monthRange('2026-12-01'), '2026-12-10')).toBe(10)
+  const average = averageSpending([spend('2026-12-02', 100)], monthRange('2026-12-01'), '2026-12-10')
+  expect(average).toEqual({ perDay: 10, perMonth: null })
+})
+
+test('the monthly average needs more than 45 days so far', () => {
+  const year = { start: '2026-01-01', end: '2026-12-31' }
+  const perMonth = (now: string) => averageSpending([spend('2026-01-05', 3650)], year, now).perMonth
+  expect(perMonth('2026-02-14')).toBeNull() // day 45
+  expect(perMonth('2026-02-15')).not.toBeNull()
+  expect(perMonth('2027-01-01')).toBeCloseTo(304.375) // 10 a day
 })
 
 test('a period is only comparable if the history covers all of it', () => {
@@ -71,6 +80,12 @@ test('categories are ranked, with the unsorted ones last', () => {
   ])
   expect(groups.map((g) => g.name)).toEqual(['travel', 'food', 'Miscellaneous', 'Uncategorised'])
   expect(groups[0].share).toBeCloseTo(0.09)
+})
+
+test('investments are kept apart from everyday spending', () => {
+  const all = [spend('2026-04-01', 5000, 'Stocks'), spend('2026-04-02', 100), spend('2026-04-03', 20, 'Uncategorised')]
+  const { everyday, investments } = splitInvestments(all, ['Stocks'])
+  expect([spentIn(everyday), spentIn(investments)]).toEqual([120, 5000])
 })
 
 test('values are written for people', () => {

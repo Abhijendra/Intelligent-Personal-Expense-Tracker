@@ -3,6 +3,7 @@
     python -m scripts.import_categories someone@example.com categories.json
 
 The file has the same shape as config/categories.json: category → list of keywords.
+Categories that were investments still are, if the file has the same name.
 Transactions are not changed. Press "Update categories" in the app to sort them again.
 """
 import argparse
@@ -22,8 +23,9 @@ def import_categories(email: str, path: Path) -> int:
     if user is None:
         raise SystemExit(f"No user with the email {email}")
     with get_db() as conn:
-        conn.execute("DELETE FROM categories WHERE user_id = %s", (user["id"],))
-        insert_categories(conn, user["id"], categories)
+        old = conn.execute(
+            "DELETE FROM categories WHERE user_id = %s RETURNING name, type", (user["id"],)).fetchall()
+        insert_categories(conn, user["id"], categories, {c["name"]: c["type"] for c in old})
     return len(categories)
 
 

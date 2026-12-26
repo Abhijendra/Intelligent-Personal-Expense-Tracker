@@ -6,6 +6,7 @@ import { addDays, countDays, formatDate, formatDayShort, formatMonth, formatMont
 export const UNCATEGORISED = 'Uncategorised' // same text as app/services/profile.py
 const SHOWN_LAST = ['Miscellaneous', UNCATEGORISED]
 const DAILY_UP_TO = 45 // longer periods are charted by month
+const DAYS_PER_MONTH = 365.25 / 12
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
 
@@ -13,6 +14,15 @@ export const spentIn = (transactions: Transaction[]) => sum(transactions.map((t)
 export const receivedIn = (transactions: Transaction[]) => sum(transactions.map((t) => t.deposited))
 
 export const within = (transactions: Transaction[], range: Range) => transactions.filter((t) => inRange(t.date, range))
+
+/** Investments leave the account but are still the user's money, so they are kept out of spending and money in. */
+export function splitInvestments(transactions: Transaction[], investmentCategories: string[]) {
+  const isInvestment = (t: Transaction) => investmentCategories.includes(t.category)
+  return {
+    everyday: transactions.filter((t) => !isInvestment(t)),
+    investments: transactions.filter(isInvestment),
+  }
+}
 
 export const needsCategory = (t: Transaction) => t.is_editable && t.category === UNCATEGORISED
 
@@ -30,12 +40,17 @@ export function covers(transactions: Transaction[], range: Range): boolean {
   return history !== null && history.start <= range.start
 }
 
-/** Average over the days so far, so a month in progress isn't understated. */
-export function dailyAverage(transactions: Transaction[], range: Range, now = today()): number {
+/**
+ * Average spending over the days so far, so a month in progress isn't understated.
+ * perMonth is null when there are too few days for it to mean much.
+ */
+export function averageSpending(transactions: Transaction[], range: Range, now = today()) {
   const full = resolveRange(transactions, range)
-  if (!full) return 0
+  if (!full) return { perDay: 0, perMonth: null }
   const end = full.end > now && full.start <= now ? now : full.end
-  return spentIn(transactions) / countDays(full.start, end)
+  const days = countDays(full.start, end)
+  const perDay = spentIn(transactions) / days
+  return { perDay, perMonth: days > DAILY_UP_TO ? perDay * DAYS_PER_MONTH : null }
 }
 
 export interface Group {

@@ -15,6 +15,12 @@ def get_user_profile(user_id: int) -> dict | None:
     }
 
 
+# Investments leave the account but are still the user's money, so they are not spending
+NOT_INVESTED = """NOT EXISTS (
+    SELECT 1 FROM categories AS c
+    WHERE c.user_id = transactions.user_id AND c.name = transactions.category AND c.type = 'investment')"""
+
+
 def get_spending_report(user_id: int, start_date: str = "", end_date: str = "") -> dict:
     """One user's stats, transactions and category breakdown for an optional date range."""
     clauses, params = ["user_id = %s"], [user_id]
@@ -25,12 +31,13 @@ def get_spending_report(user_id: int, start_date: str = "", end_date: str = "") 
         clauses.append("date <= %s")
         params.append(end_date)
     where = "WHERE " + " AND ".join(clauses)
-    cat_where = "WHERE " + " AND ".join(clauses + ["category != ''", "category IS NOT NULL"])
-    misc_where = "WHERE " + " AND ".join(clauses + ["withdraw_amount > 0"])
+    cat_where = "WHERE " + " AND ".join(clauses + ["category != ''", "category IS NOT NULL", NOT_INVESTED])
+    misc_where = "WHERE " + " AND ".join(clauses + ["withdraw_amount > 0", NOT_INVESTED])
 
     with get_db() as conn:
         row = conn.execute(
-            f"SELECT SUM(withdraw_amount) AS total, COUNT(*) AS cnt FROM transactions {where}",
+            f"SELECT SUM(withdraw_amount) FILTER (WHERE {NOT_INVESTED}) AS total, COUNT(*) AS cnt "
+            f"FROM transactions {where}",
             params,
         ).fetchone()
 

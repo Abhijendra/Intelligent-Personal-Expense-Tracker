@@ -2,7 +2,12 @@
 
 frontend/src/api/types.ts mirrors these models: change both together.
 """
+from typing import Literal
+
 from pydantic import BaseModel
+
+# Payments in an investment category are not counted as spending
+CategoryType = Literal["spending", "investment"]
 
 
 class LoginRequest(BaseModel):
@@ -62,6 +67,7 @@ class Dashboard(BaseModel):
     categories: list[CategoryTotal]
     monthly: list[MonthTotal]
     category_options: list[str]
+    investment_categories: list[str]
     uploads: list[Upload]
 
 
@@ -90,12 +96,14 @@ class Category(BaseModel):
     id: int
     name: str
     keywords: list[str]
+    type: CategoryType
 
 
 class CategoryInput(BaseModel):
     id: int | None = None  # None for a new category
     name: str
     keywords: list[str] = []
+    type: CategoryType
 
 
 class DeletedCategory(BaseModel):

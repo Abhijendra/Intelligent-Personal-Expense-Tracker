@@ -10,6 +10,7 @@ from app.db.db import (create_upload, finish_upload, get_transaction,
                        insert_transactions, reset_transaction_to_auto,
                        update_transaction_category)
 from app.services.categoriser import (categorise_transactions, get_category_names,
+                                      get_investment_names,
                                       recategorise_all_transactions)
 from app.services.excel_parser import parse_file
 
@@ -67,6 +68,17 @@ def refresh_categories(user_id: int = Depends(login_required)):
 AUTO = "__auto__"  # dropdown value meaning "let refresh manage this row again"
 
 
+def _set_deposit_category(user_id: int, txn_id: int, category: str) -> dict:
+    """Money received has no category, unless it is the user's own investment coming back."""
+    if category == AUTO:
+        update_transaction_category(user_id, txn_id, None, source=None)
+        return {"status": "ok", "category": "Uncategorised", "is_manual": False}
+    if category not in get_investment_names(user_id):
+        raise HTTPException(status_code=400, detail="Money received can only go into an investment category")
+    update_transaction_category(user_id, txn_id, category, source="manual")
+    return {"status": "ok", "category": category, "is_manual": True}
+
+
 @router.post("/transactions/{txn_id}/category", response_model=CategoryResult)
 def set_transaction_category(txn_id: int, change: CategoryChange,
                              user_id: int = Depends(login_required)):
@@ -74,7 +86,7 @@ def set_transaction_category(txn_id: int, change: CategoryChange,
     if txn is None:
         raise HTTPException(status_code=404, detail="Transaction not found")
     if txn["withdraw_amount"] <= 0:
-        raise HTTPException(status_code=400, detail="Only withdrawals can be categorised")
+        return _set_deposit_category(user_id, txn_id, change.category)
 
     if change.category == AUTO:
         category = reset_transaction_to_auto(user_id, txn_id)
