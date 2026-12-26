@@ -94,7 +94,7 @@ frontend/                     # React 19 + Vite + TypeScript
   vite.config.ts              # dev server forwards /api to port 5003 (override with API_URL)
   src/
     App.tsx                   # page routes
-    lib/                      # plain functions: dates.ts (periods), format.ts (₹, names), insights.ts (all dashboard figures), keywords.ts (keyword matching)
+    lib/                      # plain functions: dates.ts (periods), format.ts (₹, names), insights.ts (all dashboard figures), keywords.ts (keyword matching), tones.ts (category colours)
     api/client.ts, types.ts   # every backend call; response types
     context/                  # signed-in user (useAuth), toasts (useToast), loaded data (useShell)
     hooks/                    # useDashboard (loads data once), usePeriod (period in the URL), useCategoryDrafts, useCategoryEditor (unsaved changes), useTheme, useDismiss
@@ -237,7 +237,7 @@ Both parsers:
 - Use `pathlib` for all file system and path operations (not `os`)
 - No ORM — use raw SQL with `psycopg` throughout: `with get_db() as conn:` (commits on success) and `%s` placeholders
 - Routes are plain `def` (threadpool), not `async def`, because psycopg/openpyxl/OpenAI calls block
-- Colours come from the tokens in `style.css`, written as `light-dark(light, dark)`; don't hardcode colours in components
+- Colours come from the tokens in `style.css`, written as `light-dark(light, dark)`; don't hardcode colours in components. Green is for buttons, menus and money in; the spending chart is indigo; category colours come from `lib/tones.ts`
 - Frontend: small function components, no state library; all backend calls go through `api/client.ts`
 - Change `app/api/schemas.py` and `frontend/src/api/types.ts` together
 

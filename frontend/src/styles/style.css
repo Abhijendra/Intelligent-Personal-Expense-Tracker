@@ -27,6 +27,26 @@
   --warning-soft: light-dark(#fdf3e0, #35290f);
   --danger: light-dark(#b3261e, #ff9a90);
 
+  /* Extra colours. Plain: bars. -soft: background behind an icon. -ink: icon or text on -soft */
+  --indigo: light-dark(#4f5bd5, #7f8af0);
+  --indigo-soft: light-dark(#ecedfb, #262946);
+  --indigo-ink: light-dark(#4450c4, #a3abf7);
+  --coral: light-dark(#e0705a, #de7560);
+  --coral-soft: light-dark(#fcece8, #3e2520);
+  --coral-ink: light-dark(#ad3f2a, #f39d8b);
+  --teal: light-dark(#1a9a8c, #2ba596);
+  --teal-soft: light-dark(#e2f4f1, #17342f);
+  --teal-ink: light-dark(#0f7267, #5cc9bb);
+  --amber: light-dark(#d9962f, #c98a2b);
+  --amber-soft: var(--warning-soft);
+  --amber-ink: var(--warning);
+  --plum: light-dark(#a04a94, #bb6bb0);
+  --plum-soft: light-dark(#f7eaf5, #38233a);
+  --plum-ink: light-dark(#8b3b80, #dc98d3);
+  --sky: light-dark(#3d9be0, #3f97d6);
+  --sky-soft: light-dark(#e6f2fc, #172f42);
+  --sky-ink: light-dark(#1b6aa8, #7dbdec);
+
   --shadow: 0 12px 32px light-dark(rgb(20 30 25 / 0.12), rgb(0 0 0 / 0.5));
   --radius: 16px;
   --radius-small: 10px;
@@ -145,8 +165,18 @@ svg { flex: none; }
 
 .category-icon {
   flex: none; display: grid; place-items: center; width: 40px; height: 40px;
-  background: var(--accent-soft); border-radius: 12px; color: var(--accent);
+  background: var(--tone-soft, var(--accent-soft)); border-radius: 12px; color: var(--tone-ink, var(--accent));
 }
+
+/* Chosen in lib/tones.ts */
+.tone-indigo { --tone: var(--indigo); --tone-soft: var(--indigo-soft); --tone-ink: var(--indigo-ink); }
+.tone-coral { --tone: var(--coral); --tone-soft: var(--coral-soft); --tone-ink: var(--coral-ink); }
+.tone-teal { --tone: var(--teal); --tone-soft: var(--teal-soft); --tone-ink: var(--teal-ink); }
+.tone-amber { --tone: var(--amber); --tone-soft: var(--amber-soft); --tone-ink: var(--amber-ink); }
+.tone-plum { --tone: var(--plum); --tone-soft: var(--plum-soft); --tone-ink: var(--plum-ink); }
+.tone-sky { --tone: var(--sky); --tone-soft: var(--sky-soft); --tone-ink: var(--sky-ink); }
+.tone-green { --tone: var(--accent); --tone-soft: var(--accent-soft); --tone-ink: var(--accent); }
+.tone-grey { --tone: var(--ink-soft); --tone-soft: var(--hover); --tone-ink: var(--ink-soft); }
 
 /* ---------- Messages (toasts) ---------- */
 

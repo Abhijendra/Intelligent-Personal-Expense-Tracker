@@ -1,9 +1,10 @@
-import { FileUp, MousePointerClick, ShieldCheck, Tags } from 'lucide-react'
+import { FileUp, MousePointerClick, ShieldCheck, Tags, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import Brand from '../components/Brand'
 import CategoryIcon from '../components/dashboard/CategoryIcon'
 import { useAuth } from '../context/auth'
 import { categoryLabel, formatMoney } from '../lib/format'
+import { toneClass, type Tone } from '../lib/tones'
 
 // Made-up figures for the picture of the app
 const SAMPLE_MONTHS = [
@@ -23,24 +24,28 @@ const SAMPLE_CATEGORIES = [
   { name: 'shopping', value: 6680 },
 ]
 
-const FEATURES = [
+const FEATURES: { Icon: LucideIcon; tone: Tone; title: string; body: string }[] = [
   {
     Icon: FileUp,
+    tone: 'indigo',
     title: 'Start with a file you already have',
     body: 'Download the Excel statement from your bank and drop it in. There is nothing to type.',
   },
   {
     Icon: Tags,
+    tone: 'coral',
     title: 'Sorted for you',
     body: 'Each payment gets a category. Change any of them, and your choice is kept from then on.',
   },
   {
     Icon: MousePointerClick,
+    tone: 'amber',
     title: 'Every number opens up',
     body: 'Go from the year to a month, to a day, to the payment itself, one click at a time.',
   },
   {
     Icon: ShieldCheck,
+    tone: 'teal',
     title: 'Your statement isn’t kept',
     body: 'The file is deleted as soon as it has been read. Only the transactions are saved.',
   },
@@ -101,9 +106,11 @@ export default function Landing() {
           <ProductPicture />
         </section>
         <section className="features">
-          {FEATURES.map(({ Icon, title, body }) => (
+          {FEATURES.map(({ Icon, tone, title, body }) => (
             <div key={title}>
-              <Icon size={24} strokeWidth={1.5} aria-hidden />
+              <span className={`feature-icon ${toneClass(tone)}`} aria-hidden>
+                <Icon size={24} strokeWidth={1.5} />
+              </span>
               <h2>{title}</h2>
               <p>{body}</p>
             </div>

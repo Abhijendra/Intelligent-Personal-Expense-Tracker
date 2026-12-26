@@ -2,6 +2,7 @@ import {
   Baby, Bus, Clapperboard, CircleHelp, Gift, GraduationCap, HeartPulse, House, Landmark, PawPrint, Plane, Plug,
   Receipt, Repeat, Shapes, Shirt, ShoppingBag, Sparkles, TrendingUp, Utensils, type LucideIcon,
 } from 'lucide-react'
+import { categoryTone, toneClass } from '../../lib/tones'
 
 // Names from config/categories.json. Categories users add or rename get the default one.
 const ICONS: Record<string, LucideIcon> = {
@@ -26,10 +27,15 @@ const ICONS: Record<string, LucideIcon> = {
   Uncategorised: CircleHelp,
 }
 
-export default function CategoryIcon({ name }: { name: string }) {
+interface Props {
+  name: string
+  plain?: boolean // grey, for money coming in
+}
+
+export default function CategoryIcon({ name, plain = false }: Props) {
   const Icon = ICONS[name] ?? Shapes
   return (
-    <span className="category-icon" aria-hidden>
+    <span className={`category-icon ${toneClass(plain ? 'grey' : categoryTone(name))}`} aria-hidden>
       <Icon size={18} strokeWidth={1.75} />
     </span>
   )

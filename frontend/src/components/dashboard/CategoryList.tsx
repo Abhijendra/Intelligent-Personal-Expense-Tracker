@@ -5,6 +5,7 @@ import { linkTo } from '../../hooks/usePeriod'
 import type { Range } from '../../lib/dates'
 import { categoryLabel, formatMoney, plural } from '../../lib/format'
 import { splitCategories, type Group } from '../../lib/insights'
+import { categoryTone, toneClass } from '../../lib/tones'
 import CategoryIcon from './CategoryIcon'
 
 const percent = (share: number) => (share < 0.01 ? '<1%' : `${Math.round(share * 100)}%`)
@@ -31,7 +32,7 @@ export default function CategoryList({ categories, range }: { categories: Group[
               {formatMoney(c.total)}
               <small>{percent(c.share)}</small>
             </span>
-            <span className="category-track" aria-hidden>
+            <span className={`category-track ${toneClass(categoryTone(c.name))}`} aria-hidden>
               <span style={{ width: `${(c.total / largest) * 100}%` }} />
             </span>
           </Link>

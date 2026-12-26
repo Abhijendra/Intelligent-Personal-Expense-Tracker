@@ -13,7 +13,7 @@ export default function TransactionRow({ transaction: t, detail, children }: Pro
   const received = t.withdrawn <= 0
   return (
     <li className="txn">
-      <CategoryIcon name={t.category} />
+      <CategoryIcon name={t.category} plain={received} />
       <div className="txn-text">
         <span className="txn-name" title={t.beneficiary}>
           {payeeName(t.beneficiary)}

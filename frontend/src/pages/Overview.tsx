@@ -1,4 +1,6 @@
-import { ArrowDownRight, ArrowRight, ArrowUpRight, CircleHelp } from 'lucide-react'
+import {
+  ArrowDownLeft, ArrowDownRight, ArrowRight, ArrowUpRight, ChartColumn, CircleHelp, Store, type LucideIcon,
+} from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import { useShell } from '../context/shell'
 import CategoryList from '../components/dashboard/CategoryList'
@@ -10,6 +12,7 @@ import { linkTo, usePeriod } from '../hooks/usePeriod'
 import { formatDate, previousRange, rangeLabel } from '../lib/dates'
 import { formatMoney, payeeName, plural } from '../lib/format'
 import { byCategory, byPayee, covers, dailyAverage, needsCategory, receivedIn, spentIn, timeline, UNCATEGORISED, within } from '../lib/insights'
+import { toneClass, type Tone } from '../lib/tones'
 
 function Change({ spent, before, period }: { spent: number; before: number; period: string }) {
   const change = Math.round(((spent - before) / before) * 100)
@@ -24,6 +27,17 @@ function Change({ spent, before, period }: { spent: number; before: number; peri
       </span>
       than {period} ({formatMoney(before)})
     </p>
+  )
+}
+
+function TileLabel({ Icon, tone, children }: { Icon: LucideIcon; tone: Tone; children: string }) {
+  return (
+    <dt>
+      <span className={`category-icon tile-icon ${toneClass(tone)}`} aria-hidden>
+        <Icon size={18} strokeWidth={1.75} />
+      </span>
+      {children}
+    </dt>
   )
 }
 
@@ -95,15 +109,15 @@ export default function Overview() {
 
           <dl className="tiles">
             <div className="card tile">
-              <dt>Money in</dt>
+              <TileLabel Icon={ArrowDownLeft} tone="green">Money in</TileLabel>
               <dd>{formatMoney(receivedIn(transactions))}</dd>
             </div>
             <div className="card tile">
-              <dt>Average per day</dt>
+              <TileLabel Icon={ChartColumn} tone="indigo">Average per day</TileLabel>
               <dd>{formatMoney(dailyAverage(transactions, range))}</dd>
             </div>
             <div className="card tile">
-              <dt>Paid the most to</dt>
+              <TileLabel Icon={Store} tone="amber">Paid the most to</TileLabel>
               <dd title={payees[0]?.name}>{payees[0] ? payeeName(payees[0].name) : '—'}</dd>
               {payees[0] && (
                 <dd className="tile-note">

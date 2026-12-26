@@ -4,6 +4,7 @@ import type { Transaction } from '../api/types'
 import { monthRange, previousRange, rangeLabel } from '../lib/dates'
 import { categoryLabel, formatMoneyShort, payeeName } from '../lib/format'
 import { byCategory, covers, dailyAverage, niceMax, splitCategories, timeline } from '../lib/insights'
+import { categoryTone } from '../lib/tones'
 
 let nextId = 1
 const spend = (date: string, withdrawn: number, category = 'food'): Transaction => ({
@@ -100,4 +101,12 @@ test('small categories go behind the "more" row, but Uncategorised never does', 
   expect(names(splitCategories(groups(...'abcdefg')))).toEqual(['abcdefg', ''])
   expect(names(splitCategories(groups(...'abcdefgh')))).toEqual(['abcdef', 'gh'])
   expect(names(splitCategories(groups(...'abcdefg', 'Uncategorised')))).toEqual(['abcdeUncategorised', 'fg'])
+})
+
+test('every category gets a colour, and only Uncategorised is grey', () => {
+  expect(categoryTone('food')).toBe('coral')
+  expect(categoryTone('Uncategorised')).toBe('grey')
+  for (const name of ['My trips', 'constructor', 'खाना']) {
+    expect(['indigo', 'coral', 'teal', 'amber', 'plum', 'sky']).toContain(categoryTone(name))
+  }
 })
