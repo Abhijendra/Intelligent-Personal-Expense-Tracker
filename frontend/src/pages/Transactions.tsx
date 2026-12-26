@@ -27,7 +27,8 @@ function groupByDay(transactions: Transaction[]): [string, Transaction[]][] {
 }
 
 export default function Transactions() {
-  const { data, reload, applyCategory } = useShell()
+  const { data, reload, categoryDrafts } = useShell()
+  const { drafts, saving, setDraft, discardDrafts, saveDrafts } = categoryDrafts
   const { range } = usePeriod()
   const [params, setParams] = useSearchParams()
   const showToast = useToast()
@@ -178,7 +179,13 @@ export default function Transactions() {
                 {transactions.map((t) => (
                   <TransactionRow key={t.id} transaction={t} detail={t.txn_note}>
                     {t.is_editable && (
-                      <CategorySelect transaction={t} options={data.category_options} onSaved={applyCategory} />
+                      <CategorySelect
+                        transaction={t}
+                        options={data.category_options}
+                        draft={drafts.get(t.id)}
+                        disabled={saving}
+                        onChange={(choice) => setDraft(t.id, choice)}
+                      />
                     )}
                   </TransactionRow>
                 ))}
@@ -194,6 +201,27 @@ export default function Transactions() {
               Show more ({(matches.length - visible).toLocaleString('en-IN')} left)
             </button>
           )}
+        </div>
+      )}
+
+      {(matches.length > 0 || drafts.size > 0) && (
+        <div className={`save-bar${drafts.size > 0 ? ' has-changes' : ''}`} role="group" aria-label="Category changes">
+          <p aria-live="polite">
+            {drafts.size > 0 ? plural(drafts.size, 'unsaved change') : 'Pick categories, then save them together.'}
+          </p>
+          {drafts.size > 0 && (
+            <button type="button" className="btn btn--quiet" disabled={saving} onClick={discardDrafts}>
+              Discard
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn--primary"
+            disabled={drafts.size === 0 || saving}
+            onClick={saveDrafts}
+          >
+            {saving ? 'Saving…' : 'Save changes'}
+          </button>
         </div>
       )}
     </div>

@@ -116,25 +116,55 @@ test('a failed load can be retried', async () => {
   expect(await screen.findByText('Total spent')).toBeVisible()
 })
 
-test('a saved category is marked as manual; only withdrawals can be changed', async () => {
+const categoryRequests = () => requests.filter((url) => url.endsWith('/category'))
+
+test('a category is only saved after pressing Save changes', async () => {
   replies['/api/transactions/1/category'] = { body: { status: 'ok', category: 'travel', is_manual: true } }
   openPage('/transactions')
   const select = await screen.findByLabelText('Category for Zomato')
-  expect(screen.queryByLabelText('Category for Employer')).toBeNull()
+  const save = screen.getByRole('button', { name: 'Save changes' })
+  expect(screen.queryByLabelText('Category for Employer')).toBeNull() // only withdrawals can be changed
+  expect(save).toBeDisabled()
 
   await userEvent.selectOptions(select, 'travel')
+  expect(select).toHaveClass('is-draft')
+  expect(screen.getByText('1 unsaved change')).toBeVisible()
+  expect(categoryRequests()).toEqual([])
+
+  await userEvent.click(save)
   await waitFor(() => expect(select).toHaveClass('is-manual'))
   expect(select).toHaveValue('travel')
+  expect(categoryRequests()).toEqual(['/api/transactions/1/category'])
+  expect(save).toBeDisabled()
 })
 
-test('a category that fails to save goes back to the old one', async () => {
+test('unsaved categories can be undone, and survive visiting another page', async () => {
+  openPage('/transactions')
+  await userEvent.selectOptions(await screen.findByLabelText('Category for Zomato'), 'travel')
+  await userEvent.click(screen.getByRole('link', { name: 'Statements' }))
+  await userEvent.click(screen.getByRole('link', { name: 'Transactions' }))
+  const select = screen.getByLabelText('Category for Zomato')
+  expect(select).toHaveValue('travel')
+
+  await userEvent.selectOptions(select, 'food') // back to the saved one
+  expect(select).not.toHaveClass('is-draft')
+
+  await userEvent.selectOptions(select, 'travel')
+  await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+  expect(select).toHaveValue('food')
+  expect(categoryRequests()).toEqual([])
+})
+
+test('a category that fails to save stays selected, so it can be tried again', async () => {
   replies['/api/transactions/1/category'] = { status: 400, body: { detail: 'Unknown category' } }
   openPage('/transactions')
   const select = await screen.findByLabelText('Category for Zomato')
   await userEvent.selectOptions(select, 'travel')
-  expect(await screen.findByText('Unknown category')).toBeVisible()
-  expect(select).toHaveValue('food')
-  expect(select).toBeEnabled()
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+  expect(await screen.findByText('1 change not saved. Unknown category')).toBeVisible()
+  expect(select).toHaveValue('travel')
+  expect(select).toHaveClass('is-draft')
+  expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
 })
 
 test('a rejected upload shows the reason', async () => {

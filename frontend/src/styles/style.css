@@ -151,7 +151,7 @@ svg { flex: none; }
 /* ---------- Messages (toasts) ---------- */
 
 .flash-messages {
-  position: fixed; z-index: 50; right: 24px; bottom: 24px;
+  position: fixed; z-index: 50; right: 24px; bottom: 96px; /* above the save bar */
   display: grid; gap: 8px; width: min(400px, calc(100vw - 32px));
 }
 .flash {
@@ -193,7 +193,7 @@ svg { flex: none; }
   .input, .btn { min-height: 44px; }
   .input { font-size: 1rem; }
   .btn--icon { width: 44px; }
-  .flash-messages { right: 16px; bottom: calc(88px + env(safe-area-inset-bottom)); }
+  .flash-messages { right: 16px; bottom: calc(152px + env(safe-area-inset-bottom)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

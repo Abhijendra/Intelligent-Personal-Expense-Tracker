@@ -2,6 +2,7 @@ import { FileUp, LayoutDashboard, ReceiptText } from 'lucide-react'
 import { useEffect } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import type { Shell } from '../context/shell'
+import { useCategoryDrafts } from '../hooks/useCategoryDrafts'
 import { useDashboard } from '../hooks/useDashboard'
 import { linkTo, usePeriod } from '../hooks/usePeriod'
 import AccountMenu from './AccountMenu'
@@ -32,6 +33,8 @@ export default function AppShell() {
   const { pathname } = useLocation()
   const { range } = usePeriod()
   const { data, failed, reload, applyCategory } = useDashboard()
+  // Kept here, not on the Transactions page, so visiting another page doesn't lose them
+  const categoryDrafts = useCategoryDrafts(applyCategory)
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' })
@@ -57,7 +60,7 @@ export default function AppShell() {
 
       <main id="content" className="content" tabIndex={-1}>
         {data ? (
-          <Outlet context={{ data, reload, applyCategory } satisfies Shell} />
+          <Outlet context={{ data, reload, categoryDrafts } satisfies Shell} />
         ) : failed ? (
           <div className="page empty">
             <h1>We couldn’t load your data</h1>
