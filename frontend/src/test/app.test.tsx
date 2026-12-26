@@ -15,6 +15,7 @@ const DASHBOARD: Dashboard = {
   categories: [{ name: 'food', amount: '₹100.00', value: 100, pct: 100, is_misc: false }],
   monthly: [{ month: '2026-04', value: 100 }],
   category_options: ['food', 'travel'],
+  investment_categories: [],
   uploads: [],
 }
 
@@ -190,8 +191,8 @@ test('a rejected upload shows the reason', async () => {
 })
 
 const CATEGORIES = [
-  { id: 1, name: 'food', keywords: ['zomato'] },
-  { id: 2, name: 'personal-care', keywords: ['salon'] },
+  { id: 1, name: 'food', keywords: ['zomato'], type: 'spending' },
+  { id: 2, name: 'personal-care', keywords: ['salon'], type: 'spending' },
 ]
 
 async function openCategories() {
@@ -217,15 +218,16 @@ test('categories can be added, renamed, reordered and given keywords', async () 
   await userEvent.click(screen.getByRole('button', { name: 'Add category' }))
   expect(screen.getByLabelText('Name')).toHaveFocus()
   await userEvent.type(screen.getByLabelText('Name'), 'Hobby')
+  await userEvent.click(screen.getByRole('button', { name: 'Investment' }))
   expect(saved).toBeUndefined()
 
   await userEvent.click(saveButton())
   expect(await screen.findByText('Categories saved. 9 payments changed category.')).toBeVisible()
   expect(saved).toEqual({
     categories: [
-      { id: null, name: 'Hobby', keywords: [] },
-      { id: 2, name: 'personal-care', keywords: ['salon'] }, // shown as "Personal care", saved unchanged
-      { id: 1, name: 'Eating out', keywords: ['dinner'] },
+      { id: null, name: 'Hobby', keywords: [], type: 'investment' },
+      { id: 2, name: 'personal-care', keywords: ['salon'], type: 'spending' }, // shown as "Personal care", saved unchanged
+      { id: 1, name: 'Eating out', keywords: ['dinner'], type: 'spending' },
     ],
     deleted: [],
   })
@@ -298,6 +300,49 @@ test('the overview shows the biggest categories and opens the rest on request', 
   expect(screen.getByRole('link', { name: /Group 9/ })).toBeVisible()
   await userEvent.click(screen.getByRole('button', { name: 'Show less' }))
   expect(screen.queryByRole('link', { name: /Group 9/ })).toBeNull()
+})
+
+const [PAYMENT, DEPOSIT] = DASHBOARD.transactions
+const WITH_INVESTMENTS: Dashboard = {
+  ...DASHBOARD,
+  category_options: ['food', 'Stocks'],
+  investment_categories: ['Stocks'],
+  transactions: [
+    PAYMENT,
+    { ...PAYMENT, id: 3, beneficiary: 'Broker', category: 'Stocks', withdrawn: 5000 },
+    DEPOSIT,
+    { ...DEPOSIT, id: 4, beneficiary: 'Fund house', category: 'Stocks', is_manual: true, deposited: 900 },
+  ],
+}
+
+test('the overview shows investments apart from spending and money in', async () => {
+  replies['/api/dashboard'] = { body: WITH_INVESTMENTS }
+  openPage('/overview')
+  const figure = async (label: string) => (await screen.findByText(label)).parentElement
+  expect(await figure('Total spent')).toHaveTextContent('₹100')
+  expect(await figure('Money in')).toHaveTextContent('₹50')
+  expect(await figure('Invested')).toHaveTextContent('₹5,000₹900 returned')
+  expect(await figure('Paid the most to')).toHaveTextContent('Zomato')
+  expect(screen.queryByRole('link', { name: /Stocks/ })).toBeNull()
+
+  await userEvent.click(screen.getByRole('link', { name: '₹5,000' }))
+  expect(window.location.search).toBe('?type=invested')
+  expect(screen.getByText('Broker')).toBeVisible()
+  expect(screen.getByText('Fund house')).toBeVisible()
+  expect(screen.queryByText('Zomato')).toBeNull()
+  expect(screen.getAllByText('Investment')).toHaveLength(2)
+})
+
+test('money received can be marked as an investment coming back', async () => {
+  replies['/api/dashboard'] = { body: WITH_INVESTMENTS }
+  replies['/api/transactions/2/category'] = { body: { status: 'ok', category: 'Stocks', is_manual: true } }
+  openPage('/transactions')
+  expect(await screen.findByText(/₹100 spent · ₹50 received · ₹5,000 invested · ₹900 returned/)).toBeVisible()
+  const select = screen.getByLabelText('Type of money from Employer')
+  expect(select).toHaveDisplayValue('Money in')
+  await userEvent.selectOptions(select, 'Stocks')
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+  expect(await screen.findByText(/₹100 spent · ₹5,000 invested · ₹950 returned/)).toBeVisible()
 })
 
 test('the left pane collapses with its button or Ctrl + B, and stays that way', async () => {

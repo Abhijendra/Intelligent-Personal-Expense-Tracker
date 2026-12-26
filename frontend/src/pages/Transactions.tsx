@@ -5,6 +5,7 @@ import { errorMessage, refreshCategories } from '../api/client'
 import type { Transaction } from '../api/types'
 import { useShell } from '../context/shell'
 import CategorySelect from '../components/dashboard/CategorySelect'
+import DepositSelect from '../components/dashboard/DepositSelect'
 import PeriodPicker from '../components/dashboard/PeriodPicker'
 import TransactionRow from '../components/dashboard/TransactionRow'
 import SaveBar from '../components/SaveBar'
@@ -12,13 +13,14 @@ import { useToast } from '../context/toast'
 import { usePeriod, withRange } from '../hooks/usePeriod'
 import { formatDay } from '../lib/dates'
 import { categoryLabel, formatMoney, plural, sortedMessage } from '../lib/format'
-import { receivedIn, spentIn, UNCATEGORISED, within } from '../lib/insights'
+import { receivedIn, spentIn, splitInvestments, UNCATEGORISED, within } from '../lib/insights'
 
 const PAGE_SIZE = 100
 const TYPES = [
   { value: '', label: 'All' },
   { value: 'spent', label: 'Spent' },
   { value: 'received', label: 'Received' },
+  { value: 'invested', label: 'Invested' },
 ]
 
 function groupByDay(transactions: Transaction[]): [string, Transaction[]][] {
@@ -88,16 +90,22 @@ export default function Transactions() {
   }
 
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const investmentCategories = data.investment_categories
+  const isInvestment = (t: Transaction) => investmentCategories.includes(t.category)
+  const typeOf = (t: Transaction) => (isInvestment(t) ? 'invested' : t.withdrawn > 0 ? 'spent' : 'received')
   const matches = within(data.transactions, range).filter((t) => {
     const text = `${t.beneficiary} ${t.txn_note} ${categoryLabel(t.category)} ${t.withdrawn || t.deposited}`.toLowerCase()
     return (
       words.every((word) => text.includes(word)) &&
-      // Money received has no category, so it never matches this filter
-      (!category || (t.category === category && t.is_editable)) &&
-      (!type || (type === 'spent') === t.withdrawn > 0)
+      // Money received has no category, unless it is an investment coming back
+      (!category || (t.category === category && (t.is_editable || isInvestment(t)))) &&
+      (!type || type === typeOf(t))
     )
   })
-  const received = receivedIn(matches)
+  const { everyday, investments } = splitInvestments(matches, investmentCategories)
+  const received = receivedIn(everyday)
+  const invested = spentIn(investments)
+  const returned = receivedIn(investments)
   const filtered = Boolean(query || category || type)
 
   return (
@@ -146,8 +154,10 @@ export default function Transactions() {
 
       <div className="summary">
         <p aria-live="polite">
-          <strong>{plural(matches.length, 'transaction')}</strong> · {formatMoney(spentIn(matches))} spent
+          <strong>{plural(matches.length, 'transaction')}</strong> · {formatMoney(spentIn(everyday))} spent
           {received > 0 && ` · ${formatMoney(received)} received`}
+          {invested > 0 && ` · ${formatMoney(invested)} invested`}
+          {returned > 0 && ` · ${formatMoney(returned)} returned`}
         </p>
         <button
           type="button"
@@ -178,8 +188,8 @@ export default function Transactions() {
               <h2 className="day">{formatDay(date)}</h2>
               <ul className="txns">
                 {transactions.map((t) => (
-                  <TransactionRow key={t.id} transaction={t} detail={t.txn_note}>
-                    {t.is_editable && (
+                  <TransactionRow key={t.id} transaction={t} detail={t.txn_note} investment={isInvestment(t)}>
+                    {t.is_editable ? (
                       <CategorySelect
                         transaction={t}
                         options={data.category_options}
@@ -187,6 +197,16 @@ export default function Transactions() {
                         disabled={saving}
                         onChange={(choice) => setDraft(t.id, choice)}
                       />
+                    ) : (
+                      investmentCategories.length > 0 && (
+                        <DepositSelect
+                          transaction={t}
+                          investmentCategories={investmentCategories}
+                          draft={drafts.get(t.id)}
+                          disabled={saving}
+                          onChange={(choice) => setDraft(t.id, choice)}
+                        />
+                      )
                     )}
                   </TransactionRow>
                 ))}

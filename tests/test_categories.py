@@ -37,16 +37,19 @@ def three(logged_in):
     """The signed-in user has only food, travel and pet. Returns their ids by name."""
     old = logged_in.get("/api/categories").json()
     resp = logged_in.put("/api/categories", json={
-        "categories": [{"name": "food", "keywords": ["zomato"]}, {"name": "travel", "keywords": ["indigo"]},
-                       {"name": "pet", "keywords": []}],
+        "categories": [{"name": "food", "keywords": ["zomato"], "type": "spending"},
+                       {"name": "travel", "keywords": ["indigo"], "type": "spending"},
+                       {"name": "pet", "keywords": [], "type": "spending"}],
         "deleted": [{"id": c["id"]} for c in old]})
     assert resp.status_code == 200
     return {c["name"]: c["id"] for c in resp.json()["categories"]}
 
 
-def save(client, categories, deleted=()):
+def save(client, categories, deleted=(), investments=()):
     return client.put("/api/categories", json={
-        "categories": [{"id": id, "name": name, "keywords": keywords} for id, name, keywords in categories],
+        "categories": [{"id": id, "name": name, "keywords": keywords,
+                        "type": "investment" if name in investments else "spending"}
+                       for id, name, keywords in categories],
         "deleted": [{"id": id, "move_to": target} for id, target in deleted]})
 
 

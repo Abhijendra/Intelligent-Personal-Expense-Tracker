@@ -6,10 +6,11 @@ import CategoryIcon from './CategoryIcon'
 interface Props {
   transaction: Transaction
   detail: string // the smaller second line
+  investment?: boolean
   children?: ReactNode // shown between the name and the amount
 }
 
-export default function TransactionRow({ transaction: t, detail, children }: Props) {
+export default function TransactionRow({ transaction: t, detail, investment = false, children }: Props) {
   const received = t.withdrawn <= 0
   return (
     <li className="txn">
@@ -18,7 +19,12 @@ export default function TransactionRow({ transaction: t, detail, children }: Pro
         <span className="txn-name" title={t.beneficiary}>
           {payeeName(t.beneficiary)}
         </span>
-        {detail && <span className="txn-detail">{detail}</span>}
+        {(detail || investment) && (
+          <span className="txn-detail">
+            {investment && <span className="tag">Investment</span>}
+            {detail}
+          </span>
+        )}
       </div>
       {children}
       <span className={`txn-amount${received ? ' is-received' : ''}`}>

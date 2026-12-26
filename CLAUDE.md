@@ -56,7 +56,13 @@ pip install -r requirements.txt
 - `config/categories.json` is only the template copied to new users; keep personal keywords (names, phone numbers) out of it. Changing it doesn't affect existing users
 - The whole list is saved at once (`PUT /api/categories`). Renaming or deleting a category also updates its transactions, then keyword matching runs again (no LLM calls)
 - When sorting again, rows with source `keyword` that match nothing become uncategorised; `manual` rows never change
+- Each category has a type, `spending` or `investment`. New lists start with only `investments` (or `investment`) as an investment
 - The matching rule is written twice, `keyword_matches()` in `categoriser.py` and `lib/keywords.ts`: change both together
+
+### Investments
+
+- Payments in an investment category are not spending: `splitInvestments()` in `lib/insights.ts` (and `NOT_INVESTED` in `profile.py`) keeps them out of total spent, the chart, daily average, top payee and categories
+- Money received has no category, but the user can mark a deposit as an investment coming back (Transactions page). It then counts as "returned" instead of "Money in". Never done automatically: keywords like "saving" also match interest
 
 ---
 
@@ -108,7 +114,7 @@ scripts/
   import_categories.py           # replace one user's categories with a JSON file
 tests/
   conftest.py                 # runs tests in a temporary PostgreSQL schema, dropped afterwards
-  test_api.py, test_routes.py, test_categoriser.py, test_migration.py, test_backfill.py, test_per_user.py, test_categories.py
+  test_api.py, test_routes.py, test_categoriser.py, test_migration.py, test_backfill.py, test_per_user.py, test_categories.py, test_investments.py
 ```
 
 ### Request Flow
@@ -155,6 +161,7 @@ React (frontend/src/api/client.ts) → app/main.py → app/api/<router> → app/
 | name     | TEXT    | unique per user (checked at commit, so names can be swapped) |
 | keywords | TEXT[]  |
 | position | INTEGER | order in which categories are tried |
+| type     | TEXT    | `spending` / `investment` |
 
 **`uploads`** — one row per successfully imported statement
 
@@ -186,7 +193,7 @@ Duplicate detection: `UNIQUE(user_id, date, beneficiary, txn_note, withdraw_amou
 | GET    | `/api/categories`                 | Yes  | The user's categories and keywords           |
 | PUT    | `/api/categories`                 | Yes  | Save the whole list, then sort transactions again |
 | POST   | `/api/refresh-categories`         | Yes  | Re-run categorization on the user's transactions |
-| POST   | `/api/transactions/{id}/category` | Yes  | Set a category manually, or `__auto__` to reset |
+| POST   | `/api/transactions/{id}/category` | Yes  | Set a category manually, or `__auto__` to reset (deposits: investment categories only) |
 | GET    | anything else                     | No   | The React app (unknown `/api/*` gives 404)   |
 
 Protected API routes return 401 when signed out. React pages: `/`, `/login`, and signed-in only: `/overview`, `/transactions`, `/categories`, `/statements` (`/profile` redirects to `/overview`).
@@ -195,9 +202,9 @@ Protected API routes return 401 when signed out. React pages: `/`, `/login`, and
 
 - `/api/dashboard` is called once without dates; `lib/insights.ts` works out every figure in the browser, so changing the period is instant. The API still accepts `start_date` / `end_date`
 - The period (`start_date`, `end_date`) lives in the URL and is kept when moving between pages
-- **Overview**: total spent vs the previous period, bar chart (by day up to 45 days, else by month; clicking a bar drills down), money in, daily average, top payee, the biggest categories with a "more" row for the rest (`Uncategorised` always shown), latest transactions
+- **Overview**: total spent vs the previous period, bar chart (by day up to 45 days, else by month; clicking a bar drills down), money in, invested (and returned), daily average, top payee, the biggest categories with a "more" row for the rest (`Uncategorised` always shown), latest transactions
 - **Transactions**: search, plus category and type filters (kept in the URL), grouped by day, category editing (choices stay unsaved in `useCategoryDrafts` until "Save changes"), "Update categories"
-- **Categories**: add, rename, delete, reorder, edit keywords; unsaved until "Save changes" (`useCategoryEditor`)
+- **Categories**: add, rename, delete, reorder, set the type, edit keywords; unsaved until "Save changes" (`useCategoryEditor`)
 - **Statements**: drag-and-drop upload and import history, newest first; unreadable uploads are not recorded
 
 ---

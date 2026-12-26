@@ -14,6 +14,15 @@ export const receivedIn = (transactions: Transaction[]) => sum(transactions.map(
 
 export const within = (transactions: Transaction[], range: Range) => transactions.filter((t) => inRange(t.date, range))
 
+/** Investments leave the account but are still the user's money, so they are kept out of spending and money in. */
+export function splitInvestments(transactions: Transaction[], investmentCategories: string[]) {
+  const isInvestment = (t: Transaction) => investmentCategories.includes(t.category)
+  return {
+    everyday: transactions.filter((t) => !isInvestment(t)),
+    investments: transactions.filter(isInvestment),
+  }
+}
+
 export const needsCategory = (t: Transaction) => t.is_editable && t.category === UNCATEGORISED
 
 /** Fills in the open ends of a range with the first and last transaction dates. */

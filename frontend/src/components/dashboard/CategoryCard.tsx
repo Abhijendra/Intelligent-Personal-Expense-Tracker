@@ -1,10 +1,15 @@
 import { ArrowDown, ArrowUp, ChevronDown, Plus, Trash2, X } from 'lucide-react'
 import { useId, useState, type FormEvent } from 'react'
-import type { Transaction } from '../../api/types'
+import type { CategoryType, Transaction } from '../../api/types'
 import type { CategoryEditor, EditedCategory } from '../../hooks/useCategoryEditor'
 import { plural } from '../../lib/format'
 import { countMatches } from '../../lib/keywords'
 import CategoryIcon from './CategoryIcon'
+
+const TYPES: { value: CategoryType; label: string }[] = [
+  { value: 'spending', label: 'Spending' },
+  { value: 'investment', label: 'Investment' },
+]
 
 interface Props {
   category: EditedCategory
@@ -17,7 +22,7 @@ interface Props {
 /** One category: a row that opens to show its name, keywords and the delete button. */
 export default function CategoryCard({ category, editor, transactions, open, onToggle }: Props) {
   const { items, saving } = editor
-  const { key, name, savedName, keywords } = category
+  const { key, name, savedName, keywords, type } = category
   const id = useId()
   const [keyword, setKeyword] = useState('')
   const [confirming, setConfirming] = useState(false)
@@ -50,6 +55,7 @@ export default function CategoryCard({ category, editor, transactions, open, onT
             <span className="txn-name">{title}</span>
             <span className="txn-detail">
               {plural(keywords.length, 'keyword')} · {plural(used, 'payment')}
+              {type === 'investment' && ' · Investment'}
             </span>
           </span>
           <ChevronDown size={18} aria-hidden />
@@ -85,6 +91,27 @@ export default function CategoryCard({ category, editor, transactions, open, onT
             value={name}
             onChange={(e) => editor.update(key, { name: e.target.value })}
           />
+
+          <span id={`${id}-type`} className="editor-label">
+            Type
+          </span>
+          <div className="segmented editor-type" role="group" aria-labelledby={`${id}-type`}>
+            {TYPES.map((t) => (
+              <button
+                key={t.value}
+                type="button"
+                aria-pressed={type === t.value}
+                onClick={() => editor.update(key, { type: t.value })}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <p className="editor-hint">
+            {type === 'investment'
+              ? 'Shown as “Invested” on the overview, not as spending.'
+              : 'Counted in your total spent.'}
+          </p>
 
           <label htmlFor={`${id}-keyword`}>Keywords</label>
           {keywords.length > 0 && (

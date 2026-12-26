@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import type { Transaction } from '../api/types'
 import { monthRange, previousRange, rangeLabel } from '../lib/dates'
 import { categoryLabel, formatMoneyShort, payeeName } from '../lib/format'
-import { byCategory, covers, dailyAverage, niceMax, splitCategories, timeline } from '../lib/insights'
+import { byCategory, covers, dailyAverage, niceMax, spentIn, splitCategories, splitInvestments, timeline } from '../lib/insights'
 import { categoryTone } from '../lib/tones'
 
 let nextId = 1
@@ -71,6 +71,12 @@ test('categories are ranked, with the unsorted ones last', () => {
   ])
   expect(groups.map((g) => g.name)).toEqual(['travel', 'food', 'Miscellaneous', 'Uncategorised'])
   expect(groups[0].share).toBeCloseTo(0.09)
+})
+
+test('investments are kept apart from everyday spending', () => {
+  const all = [spend('2026-04-01', 5000, 'Stocks'), spend('2026-04-02', 100), spend('2026-04-03', 20, 'Uncategorised')]
+  const { everyday, investments } = splitInvestments(all, ['Stocks'])
+  expect([spentIn(everyday), spentIn(investments)]).toEqual([120, 5000])
 })
 
 test('values are written for people', () => {

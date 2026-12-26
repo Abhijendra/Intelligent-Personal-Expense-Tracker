@@ -46,7 +46,8 @@ def check_categories(update: CategoriesUpdate) -> list[dict]:
         if key in seen:
             raise ValueError(f"You have two categories named “{name}”.")
         seen.add(key)
-        cleaned.append({"id": category.id, "name": name, "keywords": _clean_keywords(category.keywords)})
+        cleaned.append({"id": category.id, "name": name, "type": category.type,
+                        "keywords": _clean_keywords(category.keywords)})
 
     targets = {c["name"] for c in cleaned} | {MISC_CATEGORY, None}
     if any(d.move_to not in targets for d in update.deleted):

@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { errorMessage, getCategories, saveCategories } from '../api/client'
-import type { CategoriesUpdate, Category } from '../api/types'
+import type { CategoriesUpdate, Category, CategoryType } from '../api/types'
 import { useToast } from '../context/toast'
 import { categoryLabel, sortedMessage } from '../lib/format'
 import { useLeaveWarning } from './useLeaveWarning'
@@ -12,6 +12,7 @@ export interface EditedCategory {
   savedName: string // '' when not saved yet
   name: string // as typed
   keywords: string[]
+  type: CategoryType
 }
 
 interface Edits {
@@ -27,6 +28,7 @@ const startEdits = (saved: Category[]): Edits => ({
     savedName: c.name,
     name: categoryLabel(c.name),
     keywords: c.keywords,
+    type: c.type,
   })),
   moves: new Map(),
 })
@@ -38,7 +40,7 @@ const nameToSave = (c: EditedCategory) =>
 function toUpdate({ items, moves }: Edits): CategoriesUpdate {
   const names = new Map(items.map((c) => [c.key, nameToSave(c)]))
   return {
-    categories: items.map((c) => ({ id: c.id, name: nameToSave(c), keywords: c.keywords })),
+    categories: items.map((c) => ({ id: c.id, name: nameToSave(c), keywords: c.keywords, type: c.type })),
     deleted: [...moves].map(([id, key]) => ({ id, move_to: key === null ? null : (names.get(key) ?? null) })),
   }
 }
@@ -76,11 +78,11 @@ export function useCategoryEditor(onSaved: (names: string[]) => void) {
   /** Adds an empty category at the top and returns its key. */
   function add(): string {
     const key = crypto.randomUUID?.() ?? `new-${Date.now()}`
-    setItems((items) => [{ key, id: null, savedName: '', name: '', keywords: [] }, ...items])
+    setItems((items) => [{ key, id: null, savedName: '', name: '', keywords: [], type: 'spending' }, ...items])
     return key
   }
 
-  const update = (key: string, change: Partial<Pick<EditedCategory, 'name' | 'keywords'>>) =>
+  const update = (key: string, change: Partial<Pick<EditedCategory, 'name' | 'keywords' | 'type'>>) =>
     setItems((items) => items.map((c) => (c.key === key ? { ...c, ...change } : c)))
 
   /** Moves a category one place up (-1) or down (1). */

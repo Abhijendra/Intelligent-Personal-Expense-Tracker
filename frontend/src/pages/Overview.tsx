@@ -1,5 +1,5 @@
 import {
-  ArrowDownLeft, ArrowDownRight, ArrowRight, ArrowUpRight, ChartColumn, CircleHelp, Store, type LucideIcon,
+  ArrowDownLeft, ArrowDownRight, ArrowRight, ArrowUpRight, ChartColumn, CircleHelp, Store, TrendingUp, type LucideIcon,
 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import { useShell } from '../context/shell'
@@ -11,7 +11,7 @@ import TransactionRow from '../components/dashboard/TransactionRow'
 import { linkTo, usePeriod } from '../hooks/usePeriod'
 import { formatDate, previousRange, rangeLabel } from '../lib/dates'
 import { formatMoney, payeeName, plural } from '../lib/format'
-import { byCategory, byPayee, covers, dailyAverage, needsCategory, receivedIn, spentIn, timeline, UNCATEGORISED, within } from '../lib/insights'
+import { byCategory, byPayee, covers, dailyAverage, needsCategory, receivedIn, resolveRange, spentIn, splitInvestments, timeline, UNCATEGORISED, within } from '../lib/insights'
 import { toneClass, type Tone } from '../lib/tones'
 
 function Change({ spent, before, period }: { spent: number; before: number; period: string }) {
@@ -62,17 +62,23 @@ export default function Overview() {
   }
 
   const transactions = within(data.transactions, range)
-  const spent = spentIn(transactions)
-  const categories = byCategory(transactions)
-  const payees = byPayee(transactions)
-  const { unit, buckets } = timeline(transactions, range)
+  const { everyday, investments } = splitInvestments(transactions, data.investment_categories)
+  // Found with the investments included, so leaving them out doesn't shorten "All time"
+  const days = resolveRange(transactions, range) ?? range
+  const spent = spentIn(everyday)
+  const categories = byCategory(everyday)
+  const payees = byPayee(everyday)
+  const returned = receivedIn(investments)
+  const { unit, buckets } = timeline(everyday, days)
   // Keeps the two lists at the bottom about the same height: 8 of these rows are as tall as 7 categories
   const recent = transactions.slice(0, Math.min(Math.max(categories.length + 1, 6), 8))
   const toReview = transactions.filter(needsCategory)
 
   const before = previousRange(range)
   const previous = before && covers(data.transactions, before) ? before : null
-  const spentBefore = previous ? spentIn(within(data.transactions, previous)) : 0
+  const spentBefore = previous
+    ? spentIn(splitInvestments(within(data.transactions, previous), data.investment_categories).everyday)
+    : 0
 
   return (
     <div className="page">
@@ -110,11 +116,18 @@ export default function Overview() {
           <dl className="tiles">
             <div className="card tile">
               <TileLabel Icon={ArrowDownLeft} tone="green">Money in</TileLabel>
-              <dd>{formatMoney(receivedIn(transactions))}</dd>
+              <dd>{formatMoney(receivedIn(everyday))}</dd>
+            </div>
+            <div className="card tile">
+              <TileLabel Icon={TrendingUp} tone="teal">Invested</TileLabel>
+              <dd>
+                <Link to={linkTo('/transactions', range, { type: 'invested' })}>{formatMoney(spentIn(investments))}</Link>
+              </dd>
+              {returned > 0 && <dd className="tile-note">{formatMoney(returned)} returned</dd>}
             </div>
             <div className="card tile">
               <TileLabel Icon={ChartColumn} tone="indigo">Average per day</TileLabel>
-              <dd>{formatMoney(dailyAverage(transactions, range))}</dd>
+              <dd>{formatMoney(dailyAverage(everyday, days))}</dd>
             </div>
             <div className="card tile">
               <TileLabel Icon={Store} tone="amber">Paid the most to</TileLabel>
@@ -160,7 +173,7 @@ export default function Overview() {
               </header>
               <ul className="txns">
                 {recent.map((t) => (
-                  <TransactionRow key={t.id} transaction={t} detail={formatDate(t.date)} />
+                  <TransactionRow key={t.id} transaction={t} detail={formatDate(t.date)} investment={investments.includes(t)} />
                 ))}
               </ul>
             </section>

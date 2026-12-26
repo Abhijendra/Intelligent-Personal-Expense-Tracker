@@ -132,9 +132,10 @@
 .tooltip strong { display: block; font-size: 0.9375rem; }
 .bar:hover .tooltip, .bar:focus-visible .tooltip { display: block; }
 
-.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-.tile { position: relative; padding: 20px 24px 20px 78px; }
-.tile-icon { position: absolute; top: 24px; left: 24px; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+.tile { position: relative; padding: 20px 16px 20px 72px; }
+.tile-icon { position: absolute; top: 24px; left: 20px; }
+.tile a:hover { text-decoration: underline; }
 .tile dt { color: var(--ink-soft); font-size: 0.875rem; font-weight: 500; }
 .tile dd { overflow: hidden; font-size: 1.375rem; font-weight: 600; letter-spacing: -0.025em; text-overflow: ellipsis; white-space: nowrap; }
 .tile .tile-note { color: var(--ink-soft); font-size: 0.8125rem; font-weight: 400; letter-spacing: 0; }
@@ -173,6 +174,7 @@
 .txn-name, .txn-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .txn-name { font-weight: 500; }
 .txn-detail { color: var(--ink-soft); font-size: 0.8125rem; }
+.tag { margin-right: 6px; padding: 1px 7px; background: var(--teal-soft); border-radius: 99px; color: var(--teal-ink); font-size: 0.75rem; font-weight: 500; }
 .txn-amount { font-weight: 500; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .txn-amount.is-received { color: var(--positive); }
 
@@ -230,7 +232,9 @@
 .editor-toggle[aria-expanded='true'] > svg { transform: rotate(180deg); }
 .editor-row .btn:disabled { opacity: 0.3; }
 .editor-body { display: grid; gap: 8px; min-width: 0; padding: 4px 24px 20px 78px; border: 0; }
-.editor-body label { font-weight: 500; }
+.editor-body label, .editor-label { font-weight: 500; }
+.editor-type { justify-self: start; }
+.editor-type + .editor-hint { margin-bottom: 8px; }
 .editor-body > .input { margin-bottom: 8px; }
 .editor-hint { color: var(--ink-soft); font-size: 0.8125rem; }
 
@@ -280,6 +284,10 @@
 
 /* ---------- Tablets and phones: bar on top, tabs at the bottom ---------- */
 
+@media (max-width: 1240px) {
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 1100px) {
   .hero-card { grid-template-columns: minmax(0, 1fr); }
 }
@@ -313,14 +321,11 @@
   h1 { font-size: 1.5rem; }
   .hero-card { gap: 24px; padding: 20px; }
   .chart { --chart-height: 168px; gap: 8px; }
-  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .tile { padding: 16px 16px 16px 70px; }
-  .tile-icon { top: 16px; left: 16px; }
+  .tiles { gap: 12px; }
   /* Two narrow cards side by side: the icon goes above, so amounts keep their room */
-  .tile:not(:last-child) { padding-left: 16px; }
-  .tile:not(:last-child) .tile-icon { position: static; margin-bottom: 10px; }
+  .tile { padding: 16px; }
+  .tile-icon { position: static; margin-bottom: 10px; }
   .tile dd { font-size: 1.125rem; }
-  .tile:last-child { grid-column: 1 / -1; }
   .notice { flex-wrap: wrap; padding: 14px 16px; }
   .notice > span:not(.notice-action) { flex: 1; }
   .notice-action { flex-basis: 100%; margin-left: 32px; }
