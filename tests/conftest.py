@@ -46,11 +46,14 @@ def test_schema():
 
 
 def _empty_tables():
-    from app.db.db import get_db
+    """No transactions or uploads, and every user back to the category template."""
+    from app.db.db import add_missing_categories, get_db
 
     with get_db() as conn:
         conn.execute("DELETE FROM transactions")
         conn.execute("DELETE FROM uploads")
+        conn.execute("DELETE FROM categories")
+        add_missing_categories(conn)
 
 
 def make_user(email) -> int:

@@ -1,8 +1,7 @@
 import type { Transaction } from '../../api/types'
+import { AUTO } from '../../hooks/useCategoryDrafts'
 import { categoryLabel } from '../../lib/format'
 import { needsCategory } from '../../lib/insights'
-
-const AUTO = '__auto__' // same value as AUTO in app/api/transactions.py
 
 interface Props {
   transaction: Transaction

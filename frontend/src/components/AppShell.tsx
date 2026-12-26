@@ -1,8 +1,9 @@
-import { FileUp, LayoutDashboard, ReceiptText } from 'lucide-react'
+import { FileUp, LayoutDashboard, ReceiptText, Tags } from 'lucide-react'
 import { useEffect } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import type { Shell } from '../context/shell'
 import { useCategoryDrafts } from '../hooks/useCategoryDrafts'
+import { useCategoryEditor } from '../hooks/useCategoryEditor'
 import { useDashboard } from '../hooks/useDashboard'
 import { linkTo, usePeriod } from '../hooks/usePeriod'
 import AccountMenu from './AccountMenu'
@@ -11,6 +12,7 @@ import Brand from './Brand'
 const PAGES = [
   { path: '/overview', label: 'Overview', Icon: LayoutDashboard },
   { path: '/transactions', label: 'Transactions', Icon: ReceiptText },
+  { path: '/categories', label: 'Categories', Icon: Tags },
   { path: '/statements', label: 'Statements', Icon: FileUp },
 ]
 
@@ -33,8 +35,12 @@ export default function AppShell() {
   const { pathname } = useLocation()
   const { range } = usePeriod()
   const { data, failed, reload, applyCategory } = useDashboard()
-  // Kept here, not on the Transactions page, so visiting another page doesn't lose them
+  // Unsaved changes are kept here, not on their pages, so visiting another page doesn't lose them
   const categoryDrafts = useCategoryDrafts(applyCategory)
+  const categoryEditor = useCategoryEditor((names) => {
+    categoryDrafts.keepDraftsFor(names)
+    reload()
+  })
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' })
@@ -60,7 +66,7 @@ export default function AppShell() {
 
       <main id="content" className="content" tabIndex={-1}>
         {data ? (
-          <Outlet context={{ data, reload, categoryDrafts } satisfies Shell} />
+          <Outlet context={{ data, reload, categoryDrafts, categoryEditor } satisfies Shell} />
         ) : failed ? (
           <div className="page empty">
             <h1>We couldn’t load your data</h1>

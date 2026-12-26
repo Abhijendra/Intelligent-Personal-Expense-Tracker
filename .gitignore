@@ -5,7 +5,6 @@ __pycache__/
 .xls
 data/
 .env
-config/categories.json
 nohup.out
 .claude/
 .pytest_cache/

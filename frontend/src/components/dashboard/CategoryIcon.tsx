@@ -3,7 +3,7 @@ import {
   Receipt, Repeat, Shapes, Shirt, ShoppingBag, Sparkles, TrendingUp, Utensils, type LucideIcon,
 } from 'lucide-react'
 
-// Names from config/categories.json. A new category without an icon gets the default one.
+// Names from config/categories.json. Categories users add or rename get the default one.
 const ICONS: Record<string, LucideIcon> = {
   food: Utensils,
   transport: Bus,

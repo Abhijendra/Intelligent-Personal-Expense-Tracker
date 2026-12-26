@@ -67,3 +67,20 @@ export interface CategoryResult {
   category: string
   is_manual: boolean
 }
+
+export interface Category {
+  id: number
+  name: string
+  keywords: string[]
+}
+
+export interface CategoriesSaved {
+  categories: Category[]
+  updated: number // transactions that changed category when sorted again
+}
+
+/** The whole list, in order. A new category has no id; `move_to: null` makes payments uncategorised. */
+export interface CategoriesUpdate {
+  categories: { id: number | null; name: string; keywords: string[] }[]
+  deleted: { id: number; move_to: string | null }[]
+}

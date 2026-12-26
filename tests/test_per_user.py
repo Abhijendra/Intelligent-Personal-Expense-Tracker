@@ -67,7 +67,7 @@ def test_cannot_change_another_users_transaction(client, no_llm, category):
 
 
 def test_update_categories_changes_only_own_rows(client, no_llm, monkeypatch):
-    monkeypatch.setattr("app.services.categoriser._load_categories", lambda: {"food": ["zomato"]})
+    monkeypatch.setattr("app.services.categoriser._load_categories", lambda user_id: {"food": ["zomato"]})
     for email in (TEST_USER_EMAIL, OTHER_EMAIL):
         sign_in(client, email)
         upload(client, "a.xlsx", [DINNER])
@@ -78,7 +78,7 @@ def test_update_categories_changes_only_own_rows(client, no_llm, monkeypatch):
 
 
 def test_categorising_ignores_another_users_ids(db, monkeypatch):
-    monkeypatch.setattr("app.services.categoriser._load_categories", lambda: {"food": ["zomato"]})
+    monkeypatch.setattr("app.services.categoriser._load_categories", lambda user_id: {"food": ["zomato"]})
     ids = insert_transactions(owner_id(), [{
         "date": "2026-04-01", "beneficiary": "ZOMATO", "txn_note": "", "withdraw_amount": 1,
         "deposit_amount": 0, "category": None}])["ids"]

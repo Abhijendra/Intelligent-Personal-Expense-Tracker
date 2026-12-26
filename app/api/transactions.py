@@ -80,7 +80,7 @@ def set_transaction_category(txn_id: int, change: CategoryChange,
         category = reset_transaction_to_auto(user_id, txn_id)
         return {"status": "ok", "category": category or "Uncategorised", "is_manual": False}
 
-    if change.category not in get_category_names():
+    if change.category not in get_category_names(user_id):
         raise HTTPException(status_code=400, detail="Unknown category")
     update_transaction_category(user_id, txn_id, change.category, source="manual")
     return {"status": "ok", "category": change.category, "is_manual": True}

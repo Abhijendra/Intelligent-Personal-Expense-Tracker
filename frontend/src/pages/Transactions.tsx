@@ -7,10 +7,11 @@ import { useShell } from '../context/shell'
 import CategorySelect from '../components/dashboard/CategorySelect'
 import PeriodPicker from '../components/dashboard/PeriodPicker'
 import TransactionRow from '../components/dashboard/TransactionRow'
+import SaveBar from '../components/SaveBar'
 import { useToast } from '../context/toast'
 import { usePeriod, withRange } from '../hooks/usePeriod'
 import { formatDay } from '../lib/dates'
-import { categoryLabel, formatMoney, plural } from '../lib/format'
+import { categoryLabel, formatMoney, plural, sortedMessage } from '../lib/format'
 import { receivedIn, spentIn, UNCATEGORISED, within } from '../lib/insights'
 
 const PAGE_SIZE = 100
@@ -76,8 +77,8 @@ export default function Transactions() {
   async function handleRefresh() {
     setRefreshing(true)
     try {
-      await refreshCategories()
-      showToast('Categories are up to date.', 'success')
+      const { updated } = await refreshCategories()
+      showToast(sortedMessage(updated), 'success')
       reload()
     } catch (error) {
       showToast(errorMessage(error), 'error')
@@ -205,24 +206,16 @@ export default function Transactions() {
       )}
 
       {(matches.length > 0 || drafts.size > 0) && (
-        <div className={`save-bar${drafts.size > 0 ? ' has-changes' : ''}`} role="group" aria-label="Category changes">
-          <p aria-live="polite">
-            {drafts.size > 0 ? plural(drafts.size, 'unsaved change') : 'Pick categories, then save them together.'}
-          </p>
-          {drafts.size > 0 && (
-            <button type="button" className="btn btn--quiet" disabled={saving} onClick={discardDrafts}>
-              Discard
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn btn--primary"
-            disabled={drafts.size === 0 || saving}
-            onClick={saveDrafts}
-          >
-            {saving ? 'Saving…' : 'Save changes'}
-          </button>
-        </div>
+        <SaveBar
+          label="Category changes"
+          message={
+            drafts.size > 0 ? plural(drafts.size, 'unsaved change') : 'Pick categories, then save them together.'
+          }
+          hasChanges={drafts.size > 0}
+          saving={saving}
+          onDiscard={discardDrafts}
+          onSave={saveDrafts}
+        />
       )}
     </div>
   )

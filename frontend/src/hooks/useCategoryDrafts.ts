@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { errorMessage, setTransactionCategory } from '../api/client'
 import type { CategoryResult } from '../api/types'
 import { useToast } from '../context/toast'
 import { plural } from '../lib/format'
+import { useLeaveWarning } from './useLeaveWarning'
+
+export const AUTO = '__auto__' // same value as AUTO in app/api/transactions.py
 
 /** Category choices that are not saved yet: transaction id → chosen category. */
 export type Drafts = ReadonlyMap<number, string>
@@ -11,15 +14,7 @@ export function useCategoryDrafts(applyCategory: (id: number, result: CategoryRe
   const showToast = useToast()
   const [drafts, setDrafts] = useState<Drafts>(new Map())
   const [saving, setSaving] = useState(false)
-  const hasDrafts = drafts.size > 0
-
-  // The browser asks before closing or reloading the page with unsaved choices
-  useEffect(() => {
-    if (!hasDrafts) return
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [hasDrafts])
+  useLeaveWarning(drafts.size > 0)
 
   /** Remembers a choice, or forgets it when `choice` is null. */
   function setDraft(id: number, choice: string | null) {
@@ -32,6 +27,12 @@ export function useCategoryDrafts(applyCategory: (id: number, result: CategoryRe
   }
 
   const discardDrafts = () => setDrafts(new Map())
+
+  /** Forgets choices whose category no longer exists. */
+  function keepDraftsFor(names: string[]) {
+    const valid = new Set([...names, AUTO, 'Miscellaneous'])
+    setDrafts((current) => new Map([...current].filter(([, choice]) => valid.has(choice))))
+  }
 
   /** Saves every choice. Any that fail stay as drafts, so they can be tried again. */
   async function saveDrafts() {
@@ -58,5 +59,5 @@ export function useCategoryDrafts(applyCategory: (id: number, result: CategoryRe
     if (failed.size > 0) showToast(`${plural(failed.size, 'change')} not saved. ${reason}`, 'error')
   }
 
-  return { drafts, saving, setDraft, discardDrafts, saveDrafts }
+  return { drafts, saving, setDraft, discardDrafts, keepDraftsFor, saveDrafts }
 }

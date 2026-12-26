@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
-import type { Dashboard } from '../api/types'
+import type { CategoriesUpdate, Dashboard } from '../api/types'
 import App from '../App'
 
 const USER = { name: 'Test User', email: 'test@example.com', initials: 'TU' }
@@ -21,13 +21,17 @@ const DASHBOARD: Dashboard = {
 type Reply = { status?: number; body: unknown }
 let replies: Record<string, Reply>
 let requests: string[]
+let saved: CategoriesUpdate | undefined // the last category list sent to the server
 
 beforeEach(() => {
   requests = []
+  saved = undefined
   replies = { '/api/me': { body: USER }, '/api/dashboard': { body: DASHBOARD } }
-  vi.stubGlobal('fetch', async (url: string) => {
+  vi.stubGlobal('fetch', async (url: string, options?: RequestInit) => {
     requests.push(url)
-    const reply = replies[url.split('?')[0]] ?? { status: 404, body: {} }
+    if (options?.method === 'PUT') saved = JSON.parse(String(options.body))
+    const path = url.split('?')[0]
+    const reply = replies[`${options?.method ?? 'GET'} ${path}`] ?? replies[path] ?? { status: 404, body: {} }
     return new Response(JSON.stringify(reply.body), { status: reply.status ?? 200 })
   })
 })
@@ -183,4 +187,101 @@ test('a rejected upload shows the reason', async () => {
   await userEvent.upload(await screen.findByLabelText('Import bank statement'), new File(['x'], 'bad.xlsx'))
   expect(await screen.findByText('Could not read .xlsx file')).toBeVisible()
   expect(screen.getByLabelText('Import bank statement')).toBeEnabled()
+})
+
+const CATEGORIES = [
+  { id: 1, name: 'food', keywords: ['zomato'] },
+  { id: 2, name: 'personal-care', keywords: ['salon'] },
+]
+
+async function openCategories() {
+  replies['GET /api/categories'] = { body: CATEGORIES }
+  replies['PUT /api/categories'] = { body: { categories: CATEGORIES, updated: 9 } }
+  openPage('/categories')
+  return screen.findByRole('button', { name: /^Food/ })
+}
+
+const saveButton = () => screen.getByRole('button', { name: 'Save changes' })
+
+test('categories can be added, renamed, reordered and given keywords', async () => {
+  await userEvent.click(await openCategories())
+  expect(saveButton()).toBeDisabled()
+  await userEvent.click(screen.getByRole('button', { name: 'Remove zomato' }))
+  await userEvent.type(screen.getByLabelText('Keywords'), 'dinner')
+  expect(screen.getByText('Matches 1 payment')).toBeVisible()
+  await userEvent.keyboard('{Enter}')
+  await userEvent.clear(screen.getByLabelText('Name'))
+  await userEvent.type(screen.getByLabelText('Name'), 'Eating out')
+  await userEvent.click(screen.getByRole('button', { name: 'Move Eating out down' }))
+
+  await userEvent.click(screen.getByRole('button', { name: 'Add category' }))
+  expect(screen.getByLabelText('Name')).toHaveFocus()
+  await userEvent.type(screen.getByLabelText('Name'), 'Hobby')
+  expect(saved).toBeUndefined()
+
+  await userEvent.click(saveButton())
+  expect(await screen.findByText('Categories saved. 9 payments changed category.')).toBeVisible()
+  expect(saved).toEqual({
+    categories: [
+      { id: null, name: 'Hobby', keywords: [] },
+      { id: 2, name: 'personal-care', keywords: ['salon'] }, // shown as "Personal care", saved unchanged
+      { id: 1, name: 'Eating out', keywords: ['dinner'] },
+    ],
+    deleted: [],
+  })
+  expect(requests.filter((url) => url === '/api/dashboard')).toHaveLength(2) // totals are loaded again
+})
+
+test('deleting a used category asks where its payments go', async () => {
+  await userEvent.click(await openCategories())
+  await userEvent.click(screen.getByRole('button', { name: 'Delete category' }))
+  await userEvent.selectOptions(screen.getByLabelText('Move its 1 payment to'), 'Personal care')
+  await userEvent.click(screen.getByRole('button', { name: 'Delete category' }))
+  expect(screen.queryByRole('button', { name: /^Food/ })).toBeNull()
+
+  // The target gets a new name before saving
+  await userEvent.click(screen.getByRole('button', { name: /^Personal care/ }))
+  await userEvent.type(screen.getByLabelText('Name'), '!')
+  await userEvent.click(saveButton())
+  await waitFor(() => expect(saved?.deleted).toEqual([{ id: 1, move_to: 'Personal care!' }]))
+})
+
+test('category edits survive other pages, a failed save and can be discarded', async () => {
+  await userEvent.click(await openCategories())
+  await userEvent.click(screen.getByRole('button', { name: 'Remove zomato' }))
+  await userEvent.click(screen.getByRole('link', { name: 'Statements' }))
+  await userEvent.click(screen.getByRole('link', { name: 'Categories' }))
+  expect(screen.getByRole('button', { name: /^Food\s*0 keywords/ })).toBeVisible()
+
+  replies['PUT /api/categories'] = { status: 400, body: { detail: 'Every category needs a name.' } }
+  await userEvent.click(saveButton())
+  expect(await screen.findByText('Every category needs a name.')).toBeVisible()
+  expect(saveButton()).toBeEnabled()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+  expect(screen.getByRole('button', { name: /^Food\s*1 keyword/ })).toBeVisible()
+  expect(saveButton()).toBeDisabled()
+})
+
+test('unsaved choices for a removed category are dropped', async () => {
+  replies['GET /api/categories'] = { body: CATEGORIES }
+  replies['PUT /api/categories'] = { body: { categories: CATEGORIES, updated: 9 } }
+  openPage('/transactions')
+  await userEvent.selectOptions(await screen.findByLabelText('Category for Zomato'), 'travel')
+  await userEvent.click(screen.getByRole('link', { name: 'Categories' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Move Food down' }))
+  await userEvent.click(saveButton()) // the saved list has no "travel"
+  await screen.findByText(/Categories saved/)
+  await userEvent.click(screen.getByRole('link', { name: 'Transactions' }))
+  expect(await screen.findByLabelText('Category for Zomato')).toHaveValue('food')
+})
+
+test.each([
+  [0, 'No payments changed category.'],
+  [1, '1 payment changed category.'],
+])('Update categories says how many payments changed (%i)', async (updated, message) => {
+  replies['/api/refresh-categories'] = { body: { status: 'ok', updated } }
+  openPage('/transactions')
+  await userEvent.click(await screen.findByRole('button', { name: 'Update categories' }))
+  expect(await screen.findByText(message)).toBeVisible()
 })

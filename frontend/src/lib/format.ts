@@ -21,6 +21,10 @@ export function formatMoneyShort(value: number): string {
 export const plural = (count: number, word: string) =>
   `${count.toLocaleString('en-IN')} ${word}${count === 1 ? '' : 's'}`
 
+/** What sorting again did: "9 payments changed category." */
+export const sortedMessage = (updated: number) =>
+  updated === 0 ? 'No payments changed category.' : `${plural(updated, 'payment')} changed category.`
+
 const CATEGORY_LABELS: Record<string, string> = {
   family_kids: 'Family & kids',
   'finance-fees': 'Bank fees',

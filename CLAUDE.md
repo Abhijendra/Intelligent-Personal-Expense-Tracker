@@ -44,16 +44,19 @@ pip install -r requirements.txt
 
 ### Categorization Logic
 
-1. **Primary**: keyword matching against `config/categories.json` (category → list of keywords)
+1. **Primary**: keyword matching against the user's own categories, in order (first match wins). Keywords of up to 3 letters only match whole words
 2. **Fallback**: LLM via OpenAI API — uses `txn_note` + `beneficiary` to infer category
    - Returns `SKIP` for peer-to-peer transfers (e.g. "PAYMENT FROM PHONE" to a human name)
    - Includes retry logic if an invalid SKIP is returned
-   - Inferred categories must already exist in `categories.json` (no new categories are added at runtime)
+   - Inferred categories must already be in the user's list
 
 ### Category Management
 
-- Users can view and edit `categories.json` via the UI (not direct file exposure)
-- Editing a category triggers re-categorization of the signed-in user's transactions via `/api/refresh-categories`
+- Each user has their own list in the `categories` table, edited on the Categories page
+- `config/categories.json` is only the template copied to new users; keep personal keywords (names, phone numbers) out of it. Changing it doesn't affect existing users
+- The whole list is saved at once (`PUT /api/categories`). Renaming or deleting a category also updates its transactions, then keyword matching runs again (no LLM calls)
+- When sorting again, rows with source `keyword` that match nothing become uncategorised; `manual` rows never change
+- The matching rule is written twice, `keyword_matches()` in `categoriser.py` and `lib/keywords.ts`: change both together
 
 ---
 
@@ -74,36 +77,38 @@ app/
     deps.py                   # login_required dependency (401 when signed out)
     schemas.py                # Pydantic models for the JSON; mirrored in frontend/src/api/types.ts
     auth.py                   # /api/login, /api/logout, /api/me
+    categories.py             # /api/categories: checks and saves the user's list
     dashboard.py              # /api/dashboard
     transactions.py           # /api/upload, /api/refresh-categories, /api/transactions/{id}/category
     frontend.py               # serves frontend/dist for every non-API address
   db/
-    db.py                     # get_db (connection pool), close_pool, init_db, seed_db, insert_transactions, update_transaction_category
+    db.py                     # get_db (connection pool), close_pool, init_db, seed_db, insert_transactions, update_transaction_category, list_categories, save_categories
   services/
     excel_parser.py           # parse_file() — supports .xlsx (openpyxl) and .xls (xlrd)
     profile.py                # get_user_profile(), get_spending_report() — dashboard queries
     users.py                  # register()
     categoriser.py            # categorise_transactions(), recategorise_all_transactions(), llm_categorise_transactions()
   core/config.py              # pydantic Settings: env vars, .env loading, DATABASE_URL, categories path
-config/categories.json        # category → [keywords] mapping
+config/categories.json        # template for new users: category → [keywords]
 frontend/                     # React 19 + Vite + TypeScript
   vite.config.ts              # dev server forwards /api to port 5003 (override with API_URL)
   src/
     App.tsx                   # page routes
-    lib/                      # plain functions: dates.ts (periods), format.ts (₹, names), insights.ts (all dashboard figures)
+    lib/                      # plain functions: dates.ts (periods), format.ts (₹, names), insights.ts (all dashboard figures), keywords.ts (keyword matching)
     api/client.ts, types.ts   # every backend call; response types
     context/                  # signed-in user (useAuth), toasts (useToast), loaded data (useShell)
-    hooks/                    # useDashboard (loads data once), usePeriod (period in the URL), useTheme, useDismiss
-    components/               # AppShell (sidebar / phone tab bar), AccountMenu, Brand, ProtectedRoute, dashboard/*
-    pages/                    # Landing, Login, Overview, Transactions, Statements, NotFound
+    hooks/                    # useDashboard (loads data once), usePeriod (period in the URL), useCategoryDrafts, useCategoryEditor (unsaved changes), useTheme, useDismiss
+    components/               # AppShell (sidebar / phone tab bar), AccountMenu, Brand, ProtectedRoute, SaveBar, dashboard/*
+    pages/                    # Landing, Login, Overview, Transactions, Categories, Statements, NotFound
     styles/                   # style.css (design tokens, shared parts), dashboard.css (signed-in pages), landing.css
     test/                     # Vitest + Testing Library
 scripts/
   migrate_sqlite_to_postgres.py  # one-off copy of the old data/app.db
   backfill_uploads.py            # one-off: rebuild upload history from old Excel files (preview unless --save)
+  import_categories.py           # replace one user's categories with a JSON file
 tests/
   conftest.py                 # runs tests in a temporary PostgreSQL schema, dropped afterwards
-  test_api.py, test_routes.py, test_categoriser.py, test_migration.py, test_backfill.py, test_per_user.py
+  test_api.py, test_routes.py, test_categoriser.py, test_migration.py, test_backfill.py, test_per_user.py, test_categories.py
 ```
 
 ### Request Flow
@@ -141,6 +146,16 @@ React (frontend/src/api/client.ts) → app/main.py → app/api/<router> → app/
 | occurrence     | INTEGER | 1, 2, 3... for identical rows within one statement |
 | upi_ref        | TEXT    | 12-digit UPI reference; stored only, not sent to the frontend; NULL on old and non-UPI rows |
 
+**`categories`** — each user's own list
+
+| Column   | Type    |
+|----------|---------|
+| id       | INTEGER PK (identity) |
+| user_id  | INTEGER NOT NULL, references `users.id` |
+| name     | TEXT    | unique per user (checked at commit, so names can be swapped) |
+| keywords | TEXT[]  |
+| position | INTEGER | order in which categories are tried |
+
 **`uploads`** — one row per successfully imported statement
 
 | Column        | Type    |
@@ -168,11 +183,13 @@ Duplicate detection: `UNIQUE(user_id, date, beneficiary, txn_note, withdraw_amou
 | GET    | `/api/me`                         | Yes  | Signed-in user                               |
 | GET    | `/api/dashboard`                  | Yes  | Stats, transactions, categories, monthly totals, uploads |
 | POST   | `/api/upload`                     | Yes  | Upload `.xls`/`.xlsx`, parse, insert, categorize |
+| GET    | `/api/categories`                 | Yes  | The user's categories and keywords           |
+| PUT    | `/api/categories`                 | Yes  | Save the whole list, then sort transactions again |
 | POST   | `/api/refresh-categories`         | Yes  | Re-run categorization on the user's transactions |
 | POST   | `/api/transactions/{id}/category` | Yes  | Set a category manually, or `__auto__` to reset |
 | GET    | anything else                     | No   | The React app (unknown `/api/*` gives 404)   |
 
-Protected API routes return 401 when signed out. React pages: `/`, `/login`, and signed-in only: `/overview`, `/transactions`, `/statements` (`/profile` redirects to `/overview`).
+Protected API routes return 401 when signed out. React pages: `/`, `/login`, and signed-in only: `/overview`, `/transactions`, `/categories`, `/statements` (`/profile` redirects to `/overview`).
 
 ### Signed-in Pages
 
@@ -180,6 +197,7 @@ Protected API routes return 401 when signed out. React pages: `/`, `/login`, and
 - The period (`start_date`, `end_date`) lives in the URL and is kept when moving between pages
 - **Overview**: total spent vs the previous period, bar chart (by day up to 45 days, else by month; clicking a bar drills down), money in, daily average, top payee, ranked categories (`Miscellaneous` and `Uncategorised` always last), latest transactions
 - **Transactions**: search, plus category and type filters (kept in the URL), grouped by day, category editing (choices stay unsaved in `useCategoryDrafts` until "Save changes"), "Update categories"
+- **Categories**: add, rename, delete, reorder, edit keywords; unsaved until "Save changes" (`useCategoryEditor`)
 - **Statements**: drag-and-drop upload and import history, newest first; unreadable uploads are not recorded
 
 ---
@@ -187,7 +205,7 @@ Protected API routes return 401 when signed out. React pages: `/`, `/login`, and
 ## Auth & Users
 
 - `login_required` dependency returns 401; React then shows `/login`
-- `login_required` returns the user's id. Every query on `transactions` or `uploads` must filter by it (`user_id` is the first argument of these functions); another user's transaction gives 404
+- `login_required` returns the user's id. Every query on `transactions`, `uploads` or `categories` must filter by it (`user_id` is the first argument of these functions); another user's transaction gives 404
 - No public registration; users are created via the `register()` helper in `app/services/users.py`
 - A hardcoded developer user (`abhijendra.work@outlook.com`) is registered on startup (silently ignored if already exists)
 - Demo credentials (seeded when `users` table is empty — currently `seed_db()` is commented out):
@@ -238,9 +256,3 @@ See `requirements.txt`:
 - `pytest`, `httpx` — testing (API tests use FastAPI's `TestClient`)
 
 Frontend: see `frontend/package.json` — `react-router`, `lucide-react` (icons), `@fontsource-variable/geist` (self-hosted font), `vitest` + Testing Library
-
----
-
-## Work in Progress
-
-- Category add/edit UI is not yet implemented

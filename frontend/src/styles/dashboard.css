@@ -179,6 +179,33 @@
 .save-bar.has-changes { border-color: var(--accent); }
 .save-bar.has-changes p { color: var(--ink); font-weight: 600; }
 
+/* ---------- Categories page ---------- */
+
+.editor-item + .editor-item { border-top: 1px solid var(--border); }
+.editor-row { display: flex; align-items: center; padding: 6px 12px 6px 0; }
+.editor-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 8px 12px 8px 24px; text-align: left; }
+.editor-toggle > svg { color: var(--ink-soft); transition: transform 0.15s; }
+.editor-toggle[aria-expanded='true'] > svg { transform: rotate(180deg); }
+.editor-row .btn:disabled { opacity: 0.3; }
+.editor-body { display: grid; gap: 8px; min-width: 0; padding: 4px 24px 20px 78px; border: 0; }
+.editor-body label { font-weight: 500; }
+.editor-body > .input { margin-bottom: 8px; }
+.editor-hint { color: var(--ink-soft); font-size: 0.8125rem; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  display: inline-flex; align-items: center; max-width: 100%; padding-left: 10px; background: var(--hover);
+  border-radius: 8px; font-size: 0.875rem; overflow-wrap: anywhere;
+}
+.chip button { display: grid; place-items: center; width: 28px; height: 30px; border-radius: 8px; color: var(--ink-soft); }
+.chip button:hover { color: var(--danger); }
+.keyword-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+
+.btn--danger, .btn--danger:hover { color: var(--danger); }
+.editor-remove { justify-self: start; margin: 4px 0 0 -16px; }
+.editor-delete { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--border); }
+.editor-delete .select { flex: 1 1 180px; width: auto; }
+
 /* ---------- Statements ---------- */
 
 .dropzone {
@@ -223,7 +250,7 @@
   }
   .sidebar .brand { padding: 0; }
   .nav {
-    position: fixed; z-index: 20; inset: auto 0 0; grid-template-columns: repeat(3, 1fr); gap: 0; margin: 0;
+    position: fixed; z-index: 20; inset: auto 0 0; grid-template-columns: repeat(4, 1fr); gap: 0; margin: 0;
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--border);
   }
   .nav-item { flex-direction: column; justify-content: center; gap: 3px; min-height: 52px; padding: 0; font-size: 0.75rem; }
@@ -257,6 +284,12 @@
   .upload { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 4px 14px; }
   .upload-count { grid-column: 2; font-size: 0.8125rem; text-align: left; }
   .dropzone-note { text-align: left; }
+
+  .editor-row { padding-right: 4px; }
+  .editor-toggle { padding: 8px 4px 8px 16px; }
+  .editor-toggle .txn-detail { white-space: normal; }
+  .editor-body { padding: 4px 16px 16px; }
+  .chip button { width: 36px; height: 36px; }
 
   .toolbar { grid-template-columns: 1fr; }
   .search kbd { display: none; }

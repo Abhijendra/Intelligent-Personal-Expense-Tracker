@@ -12,6 +12,8 @@ from tests.test_routes import _insert_one, _txn_row, count_transactions, seed_tr
     ("post", "/api/upload"),
     ("post", "/api/refresh-categories"),
     ("post", "/api/transactions/1/category"),
+    ("get", "/api/categories"),
+    ("put", "/api/categories"),
 ])
 def test_requires_login(client, method, path):
     kwargs = {"json": {"category": "food"}} if path.endswith("/category") else {}

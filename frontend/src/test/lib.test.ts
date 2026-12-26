@@ -1,3 +1,4 @@
+import { keywordMatches } from '../lib/keywords'
 import { expect, test } from 'vitest'
 import type { Transaction } from '../api/types'
 import { monthRange, previousRange, rangeLabel } from '../lib/dates'
@@ -78,4 +79,17 @@ test('values are written for people', () => {
   expect(payeeName('AMIT KUMAR')).toBe('Amit Kumar')
   expect(payeeName('HDFC BANK')).toBe('HDFC Bank')
   expect(niceMax(4210)).toBe(5000)
+})
+
+// The same cases as test_keyword_matches in tests/test_categories.py
+test.each([
+  ['RD', 'CREDIT CARD', false],
+  ['RD', 'rd-instalment', true],
+  ['egg', '12 EGGS', true],
+  ['egg', 'eggplant', false],
+  ['gas', 'GAS_BILL2', true],
+  ['uber', 'UBERINDIA', true],
+  ['a.b', 'axb', false],
+])('keyword %s in %s: %s', (keyword, text, expected) => {
+  expect(keywordMatches(keyword, text)).toBe(expected)
 })

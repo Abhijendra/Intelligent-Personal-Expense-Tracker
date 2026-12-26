@@ -4,6 +4,7 @@ import AppShell from './components/AppShell'
 import ProtectedRoute from './components/ProtectedRoute'
 import AuthProvider from './context/AuthProvider'
 import ToastProvider from './context/ToastProvider'
+import Categories from './pages/Categories'
 import Landing from './pages/Landing'
 import Login from './pages/Login'
 import NotFound from './pages/NotFound'
@@ -26,6 +27,7 @@ export default function App() {
               <Route element={<AppShell />}>
                 <Route path="overview" element={<Overview />} />
                 <Route path="transactions" element={<Transactions />} />
+                <Route path="categories" element={<Categories />} />
                 <Route path="statements" element={<Statements />} />
               </Route>
               {/* The dashboard's old address */}
