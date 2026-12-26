@@ -407,5 +407,9 @@ def create_user(name, email, password_hash) -> int:
 
 
 def get_user_by_email(email) -> dict | None:
+    """Capitals don't matter, but an exact match comes first."""
     with get_db() as conn:
-        return conn.execute("SELECT * FROM users WHERE email = %s", (email,)).fetchone()
+        return conn.execute(
+            "SELECT * FROM users WHERE lower(email) = lower(%s) ORDER BY email = %s DESC, id LIMIT 1",
+            (email, email),
+        ).fetchone()

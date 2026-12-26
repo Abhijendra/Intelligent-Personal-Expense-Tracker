@@ -197,7 +197,7 @@ svg { flex: none; }
 .flash-close:hover { background: var(--hover); }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
 
-/* ---------- Sign in ---------- */
+/* ---------- Sign in and create account ---------- */
 
 .login { min-height: 100dvh; padding: 24px 32px; display: grid; grid-template-rows: auto 1fr; }
 .login .brand { justify-self: start; }
@@ -206,10 +206,14 @@ svg { flex: none; }
 .login form { display: grid; gap: 8px; margin-top: 32px; }
 .login label { font-weight: 500; }
 .login .input { min-height: 48px; font-size: 1rem; }
-.login .input:first-of-type { margin-bottom: 12px; }
+.login form > .input { margin-bottom: 12px; }
 .login .btn { margin-top: 16px; }
+.login-hint { color: var(--ink-soft); font-size: 0.875rem; }
+.login-box > .login-switch { margin-top: 24px; text-align: center; }
+.login-switch a { color: var(--accent); font-weight: 500; }
+.login-switch a:hover { text-decoration: underline; }
 .password { position: relative; }
-.password .input { padding-right: 48px; margin: 0 !important; }
+.password .input { padding-right: 48px; }
 .password button {
   position: absolute; inset: 4px 4px 4px auto; width: 40px;
   display: grid; place-items: center; border-radius: 8px; color: var(--ink-soft);

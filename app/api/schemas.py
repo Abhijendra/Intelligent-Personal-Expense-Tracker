@@ -15,6 +15,12 @@ class LoginRequest(BaseModel):
     password: str = ""
 
 
+class SignupRequest(BaseModel):
+    name: str = ""
+    email: str = ""
+    password: str = ""
+
+
 class User(BaseModel):
     name: str
     email: str

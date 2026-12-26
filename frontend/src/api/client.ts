@@ -52,6 +52,9 @@ export const getMe = () => request<User>('/me')
 
 export const login = (email: string, password: string) => post<User>('/login', { email, password })
 
+export const signup = (name: string, email: string, password: string) =>
+  post<User>('/signup', { name, email, password })
+
 export const logout = () => post<void>('/logout')
 
 export const getDashboard = (signal: AbortSignal) => request<Dashboard>('/dashboard', { signal })

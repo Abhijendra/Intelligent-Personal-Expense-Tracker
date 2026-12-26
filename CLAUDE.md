@@ -82,7 +82,7 @@ app/
   api/                        # route modules, one APIRouter each
     deps.py                   # login_required dependency (401 when signed out)
     schemas.py                # Pydantic models for the JSON; mirrored in frontend/src/api/types.ts
-    auth.py                   # /api/login, /api/logout, /api/me
+    auth.py                   # /api/signup, /api/login, /api/logout, /api/me
     categories.py             # /api/categories: checks and saves the user's list
     dashboard.py              # /api/dashboard
     transactions.py           # /api/upload, /api/refresh-categories, /api/transactions/{id}/category
@@ -104,8 +104,8 @@ frontend/                     # React 19 + Vite + TypeScript
     api/client.ts, types.ts   # every backend call; response types
     context/                  # signed-in user (useAuth), toasts (useToast), loaded data (useShell)
     hooks/                    # useDashboard (loads data once), usePeriod (period in the URL), useCategoryDrafts, useCategoryEditor (unsaved changes), useTheme, useSidebar (left pane collapsed or not, Ctrl + B), useDismiss
-    components/               # AppShell (sidebar / phone tab bar), AccountMenu, Brand, ProtectedRoute, SaveBar, dashboard/*
-    pages/                    # Landing, Login, Overview, Transactions, Categories, Statements, NotFound
+    components/               # AppShell (sidebar / phone tab bar), AccountMenu, Brand, ProtectedRoute, SaveBar, PasswordInput, dashboard/*
+    pages/                    # Landing, Login, Signup, Overview, Transactions, Categories, Statements, NotFound
     styles/                   # style.css (design tokens, shared parts), dashboard.css (signed-in pages), landing.css
     test/                     # Vitest + Testing Library
 scripts/
@@ -114,7 +114,7 @@ scripts/
   import_categories.py           # replace one user's categories with a JSON file
 tests/
   conftest.py                 # runs tests in a temporary PostgreSQL schema, dropped afterwards
-  test_api.py, test_routes.py, test_categoriser.py, test_migration.py, test_backfill.py, test_per_user.py, test_categories.py, test_investments.py
+  test_api.py, test_signup.py, test_routes.py, test_categoriser.py, test_migration.py, test_backfill.py, test_per_user.py, test_categories.py, test_investments.py
 ```
 
 ### Request Flow
@@ -185,6 +185,7 @@ Duplicate detection: `UNIQUE(user_id, date, beneficiary, txn_note, withdraw_amou
 
 | Method | Path                              | Auth | Description                                  |
 |--------|-----------------------------------|------|----------------------------------------------|
+| POST   | `/api/signup`                     | No   | JSON `{name, email, password}`; creates the account and signs in (409 if the email is taken) |
 | POST   | `/api/login`                      | No   | JSON `{email, password}`; sets the session cookie |
 | POST   | `/api/logout`                     | No   | Clear session                                |
 | GET    | `/api/me`                         | Yes  | Signed-in user                               |
@@ -196,7 +197,7 @@ Duplicate detection: `UNIQUE(user_id, date, beneficiary, txn_note, withdraw_amou
 | POST   | `/api/transactions/{id}/category` | Yes  | Set a category manually, or `__auto__` to reset (deposits: investment categories only) |
 | GET    | anything else                     | No   | The React app (unknown `/api/*` gives 404)   |
 
-Protected API routes return 401 when signed out. React pages: `/`, `/login`, and signed-in only: `/overview`, `/transactions`, `/categories`, `/statements` (`/profile` redirects to `/overview`).
+Protected API routes return 401 when signed out. React pages: `/`, `/login`, `/signup`, and signed-in only: `/overview`, `/transactions`, `/categories`, `/statements` (`/profile` redirects to `/overview`).
 
 ### Signed-in Pages
 
@@ -213,7 +214,8 @@ Protected API routes return 401 when signed out. React pages: `/`, `/login`, and
 
 - `login_required` dependency returns 401; React then shows `/login`
 - `login_required` returns the user's id. Every query on `transactions`, `uploads` or `categories` must filter by it (`user_id` is the first argument of these functions); another user's transaction gives 404
-- No public registration; users are created via the `register()` helper in `app/services/users.py`
+- Anyone can create an account at `/signup`. `register()` in `app/services/users.py` creates every user; it returns `None` if the email is taken
+- Emails are saved in lower case and compared without regard to capitals. There is no email verification or password reset
 - A hardcoded developer user (`abhijendra.work@outlook.com`) is registered on startup (silently ignored if already exists)
 - Demo credentials (seeded when `users` table is empty — currently `seed_db()` is commented out):
   - **Email**: `demo@spendly.com`
