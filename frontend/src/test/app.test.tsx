@@ -333,6 +333,18 @@ test('the overview shows investments apart from spending and money in', async ()
   expect(screen.getAllByText('Investment')).toHaveLength(2)
 })
 
+test('longer periods show the average per month, with the daily one below', async () => {
+  const transactions = [PAYMENT, { ...PAYMENT, id: 5, date: '2026-01-01', withdrawn: 900 }] // 1,000 in 100 days
+  replies['/api/dashboard'] = { body: { ...DASHBOARD, transactions } }
+  openPage('/overview')
+  expect((await screen.findByText('Average per month')).parentElement).toHaveTextContent('₹304₹10 per day')
+
+  cleanup()
+  openPage('/overview?start_date=2026-04-01&end_date=2026-04-30')
+  expect(await screen.findByText('Average per day')).toBeVisible()
+  expect(screen.queryByText('Average per month')).toBeNull()
+})
+
 test('money received can be marked as an investment coming back', async () => {
   replies['/api/dashboard'] = { body: WITH_INVESTMENTS }
   replies['/api/transactions/2/category'] = { body: { status: 'ok', category: 'Stocks', is_manual: true } }

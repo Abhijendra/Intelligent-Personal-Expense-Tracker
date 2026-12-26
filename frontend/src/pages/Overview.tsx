@@ -11,7 +11,7 @@ import TransactionRow from '../components/dashboard/TransactionRow'
 import { linkTo, usePeriod } from '../hooks/usePeriod'
 import { formatDate, previousRange, rangeLabel } from '../lib/dates'
 import { formatMoney, payeeName, plural } from '../lib/format'
-import { byCategory, byPayee, covers, dailyAverage, needsCategory, receivedIn, resolveRange, spentIn, splitInvestments, timeline, UNCATEGORISED, within } from '../lib/insights'
+import { averageSpending, byCategory, byPayee, covers, needsCategory, receivedIn, resolveRange, spentIn, splitInvestments, timeline, UNCATEGORISED, within } from '../lib/insights'
 import { toneClass, type Tone } from '../lib/tones'
 
 function Change({ spent, before, period }: { spent: number; before: number; period: string }) {
@@ -68,6 +68,7 @@ export default function Overview() {
   const spent = spentIn(everyday)
   const categories = byCategory(everyday)
   const payees = byPayee(everyday)
+  const { perDay, perMonth } = averageSpending(everyday, days)
   const returned = receivedIn(investments)
   const { unit, buckets } = timeline(everyday, days)
   // Keeps the two lists at the bottom about the same height: 8 of these rows are as tall as 7 categories
@@ -126,8 +127,11 @@ export default function Overview() {
               {returned > 0 && <dd className="tile-note">{formatMoney(returned)} returned</dd>}
             </div>
             <div className="card tile">
-              <TileLabel Icon={ChartColumn} tone="indigo">Average per day</TileLabel>
-              <dd>{formatMoney(dailyAverage(everyday, days))}</dd>
+              <TileLabel Icon={ChartColumn} tone="indigo">
+                {perMonth === null ? 'Average per day' : 'Average per month'}
+              </TileLabel>
+              <dd>{formatMoney(perMonth ?? perDay)}</dd>
+              {perMonth !== null && <dd className="tile-note">{formatMoney(perDay)} per day</dd>}
             </div>
             <div className="card tile">
               <TileLabel Icon={Store} tone="amber">Paid the most to</TileLabel>

@@ -202,7 +202,7 @@ Protected API routes return 401 when signed out. React pages: `/`, `/login`, and
 
 - `/api/dashboard` is called once without dates; `lib/insights.ts` works out every figure in the browser, so changing the period is instant. The API still accepts `start_date` / `end_date`
 - The period (`start_date`, `end_date`) lives in the URL and is kept when moving between pages
-- **Overview**: total spent vs the previous period, bar chart (by day up to 45 days, else by month; clicking a bar drills down), money in, invested (and returned), daily average, top payee, the biggest categories with a "more" row for the rest (`Uncategorised` always shown), latest transactions
+- **Overview**: total spent vs the previous period, bar chart (by day up to 45 days, else by month; clicking a bar drills down), money in, invested (and returned), average per month (per day when 45 days or less), top payee, the biggest categories with a "more" row for the rest (`Uncategorised` always shown), latest transactions
 - **Transactions**: search, plus category and type filters (kept in the URL), grouped by day, category editing (choices stay unsaved in `useCategoryDrafts` until "Save changes"), "Update categories"
 - **Categories**: add, rename, delete, reorder, set the type, edit keywords; unsaved until "Save changes" (`useCategoryEditor`)
 - **Statements**: drag-and-drop upload and import history, newest first; unreadable uploads are not recorded
