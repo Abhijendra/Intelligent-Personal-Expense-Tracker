@@ -85,23 +85,22 @@ function ProductPicture() {
 
 export default function Landing() {
   const { user } = useAuth()
-  const action = user ? { to: '/overview', label: 'Open Spendly' } : { to: '/login', label: 'Sign in' }
 
   return (
     <div className="landing-page">
       <title>Spendly — See where your money goes</title>
       <header className="landing-nav">
         <Brand />
-        <Link className="btn" to={action.to}>
-          {action.label}
+        <Link className="btn" to={user ? '/overview' : '/login'}>
+          {user ? 'Open Spendly' : 'Sign in'}
         </Link>
       </header>
       <main>
         <section className="landing-hero">
           <h1>See where your money goes</h1>
           <p>Drop in your bank statement. Spendly sorts every payment and shows you the whole picture.</p>
-          <Link className="btn btn--primary btn--large" to={action.to}>
-            {user ? 'Open your overview' : 'Sign in to start'}
+          <Link className="btn btn--primary btn--large" to={user ? '/overview' : '/signup'}>
+            {user ? 'Open your overview' : 'Create your account'}
           </Link>
           <ProductPicture />
         </section>

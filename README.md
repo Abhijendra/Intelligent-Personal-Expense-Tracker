@@ -57,11 +57,7 @@ python -m scripts.migrate_sqlite_to_postgres
 python -m app.main
 ```
 
-Open [http://localhost:5003](http://localhost:5003) and log in with:
-
-| Email | Password |
-|-------|----------|
-| `demo@spendly.com` | `demo123` |
+Open [http://localhost:5003](http://localhost:5003) and choose **Create your account**.
 
 ---
 

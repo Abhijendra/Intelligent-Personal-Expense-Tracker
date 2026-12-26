@@ -64,6 +64,24 @@ test('a wrong password shows the error, a correct one opens the dashboard', asyn
   expect(window.location.pathname).toBe('/overview')
 })
 
+test('a new user can create an account from the login page', async () => {
+  replies['/api/me'] = { status: 401, body: { detail: 'Please sign in.' } }
+  replies['/api/signup'] = { status: 409, body: { detail: 'An account with that email already exists.' } }
+  openPage('/login')
+  await userEvent.click(await screen.findByRole('link', { name: 'Create an account' }))
+  expect(window.location.pathname).toBe('/signup')
+  await userEvent.type(screen.getByLabelText('Name'), 'Test User')
+  await userEvent.type(screen.getByLabelText('Email address'), 'test@example.com')
+  await userEvent.type(screen.getByLabelText('Password'), 'long-enough')
+  await userEvent.click(screen.getByRole('button', { name: 'Create account' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('already exists')
+
+  replies['/api/signup'] = { status: 201, body: USER }
+  await userEvent.click(screen.getByRole('button', { name: 'Create account' }))
+  expect(await screen.findByRole('heading', { name: 'Overview' })).toBeVisible()
+  expect(window.location.pathname).toBe('/overview')
+})
+
 test('an expired session returns to the login page', async () => {
   replies['/api/dashboard'] = { status: 401, body: { detail: 'Please sign in.' } }
   openPage('/profile')

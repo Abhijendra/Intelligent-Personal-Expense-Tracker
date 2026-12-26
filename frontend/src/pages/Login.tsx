@@ -1,15 +1,14 @@
-import { Eye, EyeOff } from 'lucide-react'
 import { useState, type SubmitEvent } from 'react'
-import { Navigate } from 'react-router'
+import { Link, Navigate } from 'react-router'
 import { errorMessage } from '../api/client'
 import Brand from '../components/Brand'
+import PasswordInput from '../components/PasswordInput'
 import { useAuth } from '../context/auth'
 
 export default function Login() {
   const { user, signIn } = useAuth()
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const [showPassword, setShowPassword] = useState(false)
 
   if (user === undefined) return null
   if (user) return <Navigate to="/overview" replace />
@@ -38,23 +37,7 @@ export default function Login() {
           <label htmlFor="email">Email address</label>
           <input className="input" type="email" id="email" name="email" autoComplete="username" required autoFocus />
           <label htmlFor="password">Password</label>
-          <div className="password">
-            <input
-              className="input"
-              type={showPassword ? 'text' : 'password'}
-              id="password"
-              name="password"
-              autoComplete="current-password"
-              required
-            />
-            <button
-              type="button"
-              aria-label={showPassword ? 'Hide characters' : 'Show characters'}
-              onClick={() => setShowPassword(!showPassword)}
-            >
-              {showPassword ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}
-            </button>
-          </div>
+          <PasswordInput id="password" name="password" autoComplete="current-password" required />
           {error && (
             <p className="field-error" role="alert">
               {error}
@@ -64,6 +47,9 @@ export default function Login() {
             {submitting ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
+        <p className="login-switch">
+          New to Spendly? <Link to="/signup">Create an account</Link>
+        </p>
       </div>
     </main>
   )

@@ -5,6 +5,8 @@ export interface Auth {
   /** undefined while we are still asking the server who is signed in */
   user: User | null | undefined
   signIn: (email: string, password: string) => Promise<void>
+  /** Creates the account and signs in to it */
+  signUp: (name: string, email: string, password: string) => Promise<void>
   signOut: () => Promise<void>
 }
 

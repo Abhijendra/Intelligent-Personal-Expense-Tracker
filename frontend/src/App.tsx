@@ -9,6 +9,7 @@ import Landing from './pages/Landing'
 import Login from './pages/Login'
 import NotFound from './pages/NotFound'
 import Overview from './pages/Overview'
+import Signup from './pages/Signup'
 import Statements from './pages/Statements'
 import Transactions from './pages/Transactions'
 import './styles/style.css'
@@ -23,6 +24,7 @@ export default function App() {
           <Routes>
             <Route index element={<Landing />} />
             <Route path="login" element={<Login />} />
+            <Route path="signup" element={<Signup />} />
             <Route element={<ProtectedRoute />}>
               <Route element={<AppShell />}>
                 <Route path="overview" element={<Overview />} />
